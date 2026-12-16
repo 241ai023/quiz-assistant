@@ -725,12 +725,12 @@ class MainWindow(QMainWindow):
     def _split_answer_and_explanation(self, text: str) -> tuple[str, str]:
         """Splits Gemini's structured reply into (headline_answer, explanation_body)."""
         match = re.search(
-            r"Correct Answer:\s*(.+?)(?:\n\s*Explanation:\s*(.*))?$",
+            r"(?:\*\*\s*)?Correct Answer:\s*(?:\*\*\s*)?(.+?)(?:\n\s*(?:\*\*\s*)?Explanation:\s*(?:\*\*\s*)?(.*))?$",
             text.strip(),
             re.IGNORECASE | re.DOTALL,
         )
         if match:
-            headline = match.group(1).strip()
+            headline = match.group(1).strip().strip("*").strip()
             explanation = (match.group(2) or "").strip()
             return headline, explanation
         return "", text.strip()
@@ -898,7 +898,10 @@ class OptionPopup(QWidget):
     def _position_bottom_right(self):
         self.card.adjustSize()
         self.adjustSize()
-        screen = QApplication.primaryScreen().availableGeometry()
+        primary = QApplication.primaryScreen()
+        if not primary:
+            return
+        screen = primary.availableGeometry()
         margin = 14
         x = screen.right() - self.width() - margin
         y = screen.bottom() - self.height() - margin

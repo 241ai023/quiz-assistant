@@ -49,7 +49,7 @@ class ClipboardWatcher(QObject):
         """
         if len(text) < 20 or len(text) > 2500:
             return False
-        if text.startswith(("http://", "https://", "www.")) and "\n" not in text:
+        if text.lower().startswith(("http://", "https://", "www.")) and "\n" not in text:
             return False
 
         option_pattern = re.compile(r"(?m)^\s*(\(?[A-Da-d1-4][\.\)\:]|\-)\s+")

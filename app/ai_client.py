@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 from dotenv import load_dotenv
@@ -79,17 +80,22 @@ class GeminiClient:
     """Handles communication with the Gemini API with caching and fallback support."""
 
     def __init__(self, model: str | None = None, fallback_model: str | None = None):
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
+        api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        if not api_key or api_key == "your_actual_api_key_here":
             raise ValueError(
                 f"GEMINI_API_KEY not found.\nMake sure your .env file is inside:\n{get_base_dir()}"
             )
         self._api_key = api_key
+        self._client_lock = threading.Lock()
         self.client = self._create_client()
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip()
+        self.model = (
+            model or os.getenv("GEMINI_MODEL") or "gemini-4-hydrogen"
+        ).strip() or "gemini-4-hydrogen"
         self.fallback_model = (
-            fallback_model or os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash").strip()
-        )
+            fallback_model
+            if fallback_model is not None
+            else (os.getenv("GEMINI_FALLBACK_MODEL") or "gemini-3.8-flash")
+        ).strip()
         self._cache: dict[tuple[str, str], str] = {}
 
     def _create_client(self):
@@ -123,7 +129,8 @@ class GeminiClient:
                     for word in ("disconnected", "remoteprotocolerror", "timeout", "connection", "reset")
                 )
                 if attempt == 0 and is_transient:
-                    self.client = self._create_client()
+                    with self._client_lock:
+                        self.client = self._create_client()
                     time.sleep(0.5)
                     continue
                 raise

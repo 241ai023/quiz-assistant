@@ -6,7 +6,7 @@ from app.tray import render_brand_pixmap
 
 
 def generate_ico(output_path: str = "icon.ico"):
-    app = QGuiApplication(sys.argv)
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
     sizes = [16, 32, 48, 256]
     png_frames = []
 

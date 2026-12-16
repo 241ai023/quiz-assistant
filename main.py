@@ -83,6 +83,9 @@ def main():
     settings = QSettings("AIQuizAssistant", "Preferences")
     popup_enabled = settings.value("popup_enabled", True, type=bool)
     popup_duration_ms = settings.value("popup_duration_ms", 4000, type=int)
+    valid_durations = {ms for _, ms in SystemTrayManager.DURATION_OPTIONS}
+    if popup_duration_ms not in valid_durations:
+        popup_duration_ms = 4000
 
     # 4. Create UI, tray, clipboard watcher, and floating pop-up
     window = MainWindow(
@@ -108,10 +111,11 @@ def main():
         window.bring_to_front()
 
     def on_second_instance_attempt():
-        client_conn = instance_server.nextPendingConnection()
-        if client_conn:
-            client_conn.waitForReadyRead(200)
-            client_conn.close()
+        while instance_server.hasPendingConnections():
+            client_conn = instance_server.nextPendingConnection()
+            if client_conn:
+                client_conn.waitForReadyRead(200)
+                client_conn.close()
         show_main_window()
 
     def on_show_last_answer():
@@ -120,7 +124,9 @@ def main():
         if window.current_mode == "full":
             show_main_window()
         else:
-            option_popup.show_answer(last_answer, duration_ms=popup_duration_ms)
+            headline, _ = window._split_answer_and_explanation(last_answer)
+            popup_text = headline or last_answer.splitlines()[0]
+            option_popup.show_answer(popup_text, duration_ms=popup_duration_ms)
 
     def on_tray_mode_change(new_mode: str):
         window.set_mode(new_mode)
@@ -178,6 +184,7 @@ def main():
             tray.set_status_icon("Q")
             show_main_window()
         else:
+            window.display_result(question, answer)
             if len(answer) == 1 and answer.upper() in ("A", "B", "C", "D"):
                 tray.set_status_icon(answer.upper(), bg_color="#a6e3a1")
             else:
