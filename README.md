@@ -130,11 +130,14 @@ If you want to package the app for Windows with PyInstaller:
    ```powershell
    python make_icon.py
    ```
-2. Install PyInstaller (`pip install pyinstaller`) and build:
+2. Install PyInstaller (`pip install pyinstaller`) and build in `--onedir` mode:
    ```powershell
-   pyinstaller --noconsole --onefile --icon=icon.ico --name=AIQuizAssistant main.py
+   pyinstaller --noconfirm --clean --onedir --windowed --icon=icon.ico --collect-data certifi --name=AIQuizAssistant main.py
    ```
-3. Place your `.env` file in the same folder as `AIQuizAssistant.exe` so the app can load `GEMINI_API_KEY` regardless of where it is launched from.
+3. Copy your `.env` file into `dist\AIQuizAssistant\.env` so `AIQuizAssistant.exe` can load `GEMINI_API_KEY` regardless of where it is launched from:
+   ```powershell
+   Copy-Item .env dist\AIQuizAssistant\.env
+   ```
 
 ---
 

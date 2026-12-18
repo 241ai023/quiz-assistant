@@ -18,7 +18,7 @@ def get_base_dir() -> Path:
 
 
 # Always load .env from the app's own folder
-load_dotenv(dotenv_path=get_base_dir() / ".env")
+load_dotenv(dotenv_path=get_base_dir() / ".env", override=True)
 
 FULL_ANSWER_INSTRUCTION = """You are an accurate, concise quiz assistant.
 Analyze the user's multiple-choice question and options.
