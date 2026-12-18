@@ -9,10 +9,10 @@ A lightweight Windows desktop assistant powered by **PySide6** and the **Google 
 - **Automatic Clipboard Monitoring:** Listens for `Ctrl+C` events with a 50ms debounce to avoid clipboard lock collisions with browsers and PDF readers, filtering out short snippets, single URLs, and oversized text (> 2,500 characters).
 - **Two Answer Modes:**
   - **Full Answer Mode:** Displays the detected question, a highlighted **Correct Answer** banner with one-click **Copy Answer** (protected against re-triggering the watcher), and a concise explanation inside a frameless dark glassmorphism window.
-  - **Option-Only Mode:** Runs quietly in the Windows system tray and shows only the answer letter (`A`–`D`) or short phrase in a floating, always-on-top corner pop-up with a fade animation and countdown bar—without stealing focus.
+  - **Option-Only Mode:** Runs quietly in the Windows system tray and shows only the answer letter (`A`–`E`) in a floating, always-on-top corner pop-up with a fade animation and countdown bar—without stealing focus.
 - **Customizable Pop-up Preferences:** Toggle Option-Only pop-ups on/off and choose display durations (`2s`, `4s`, `6s`, `8s`, `10s`) from either the main window footer or the system tray menu. Settings persist automatically via `QSettings`.
 - **Rich System Tray Integration:**
-  - Dynamic vector-rendered status icons: brand `Q` (idle), amber `...` (thinking), emerald `A`–`D` (answer ready), rose `!` (error), and slate `Q` (paused).
+  - Dynamic vector-rendered status icons: brand `Q` (idle), amber `...` (thinking), emerald `A`–`E` (answer ready), rose `!` (error), and slate `Q` (paused).
   - Right-click menu for **Open Window**, **Show Last Answer**, mode switching, pop-up settings, **Pause Listening**, and **Quit**.
 - **Fast & Resilient AI Pipeline:**
   - Non-blocking background `QThread` (`AIWorker`) with request IDs to discard stale replies if you copy quickly.
@@ -102,8 +102,8 @@ quiz-assistant/
    - **Full Answer Mode:** Opens the glass window immediately.
    - **Option-Only Mode:** Minimizes silently to the system tray.
 3. **Copy a quiz question (`Ctrl+C`):**
-   - Multiple-choice questions (`A.`, `B.`, `C.`, `D.` or `1.`–`4.`), multi-line selections (3+ lines), and questions containing `?` (between 20 and 2,500 characters) are automatically analyzed.
-   - Single URLs, short selections, and oversized code/document copies are ignored.
+   - Multiple-choice questions with options (`A`–`E`, `1`–`5`, bullets, or unlabeled multi-line choices) between 20 and 2,500 characters are automatically detected. Unlabeled options are automatically assigned `A` through `E` in order.
+   - Standalone questions without options (e.g., `"What is the capital of India?"`), single URLs, short selections, and oversized code/document copies are ignored.
 4. **Manage from the window or system tray:**
    - Switch between **Full Answer** and **Option Only** anytime from the top segmented toggle or tray menu.
    - Click **Copy Answer** in the answer banner to copy the answer without re-triggering Gemini.

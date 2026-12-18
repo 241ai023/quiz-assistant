@@ -406,7 +406,7 @@ class ModeSelectorDialog(QDialog):
             badge_text="SILENT",
             accent_hex="#0891b2",
             title="Option-Only Mode",
-            description="Stays hidden in the tray and flashes only A, B, C, or D in a sleek corner badge.",
+            description="Stays hidden in the tray and flashes only A, B, C, D, or E in a sleek corner badge.",
         )
         option_card.clicked.connect(lambda: self._select_mode("option_only"))
 

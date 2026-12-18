@@ -234,7 +234,7 @@ def main():
             show_main_window()
         else:
             window.display_result(question, answer)
-            if len(answer) == 1 and answer.upper() in ("A", "B", "C", "D"):
+            if len(answer) == 1 and answer.upper() in ("A", "B", "C", "D", "E"):
                 tray.set_status_icon(answer.upper(), bg_color="#a6e3a1")
             else:
                 tray.set_status_icon("Q")

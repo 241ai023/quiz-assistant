@@ -52,6 +52,18 @@ class TestGeminiClient(unittest.TestCase):
         self.assertEqual(second, "B")
         self.assertEqual(mock_client.models.generate_content.call_count, 1)
 
+    @patch("app.ai_client.genai.Client")
+    def test_option_e_normalization(self, mock_genai_client):
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = SimpleNamespace(text="Option E.")
+        mock_genai_client.return_value = mock_client
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=False):
+            client = GeminiClient(model="primary-model", fallback_model="fallback-model")
+            result = client.get_answer("Q?\nA. 1\nB. 2\nC. 3\nD. 4\nE. 5", "option_only")
+
+        self.assertEqual(result, "E")
+
     @patch("app.ai_client.time.sleep", return_value=None)
     @patch("app.ai_client.genai.Client")
     def test_fallback_on_503(self, mock_genai_client, _mock_sleep):

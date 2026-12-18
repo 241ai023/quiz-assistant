@@ -2,9 +2,25 @@ import re
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
+OPTION_LABELS = ("A", "B", "C", "D", "E")
+
+# Multi-line explicit option prefixes: A., B), (C), D:, E., 1.-5., or -, *, •
+_LETTER_OPTION_RE = re.compile(r"^\s*(?:\(?([A-Ea-e])[\.\)\:]|\(([A-Ea-e])\))\s+(.+)$")
+_NUMBER_OPTION_RE = re.compile(r"^\s*(?:\(?([1-5])[\.\)\:]|\(([1-5])\))\s+(.+)$")
+_BULLET_OPTION_RE = re.compile(r"^\s*[\-\*\•]\s+(.+)$")
+
+# Inline labeled options on a single line, e.g. "Question? A. opt1 B. opt2 ..."
+_INLINE_OPTION_RE = re.compile(r"(?:^|\s)\(?([A-Ea-e])[\.\)]\s+\S")
+
+_QUIZ_STARTER_RE = re.compile(
+    r"^(?:what|which|who|whom|whose|where|when|why|how|select|choose|identify|"
+    r"pick|find|determine|calculate|compute|evaluate|name)\b",
+    re.IGNORECASE,
+)
+
 
 class ClipboardWatcher(QObject):
-    """Listens to the system clipboard and emits cleaned quiz questions."""
+    """Listens to the system clipboard and emits cleaned MCQ questions."""
 
     question_detected = Signal(str)
 
@@ -42,27 +58,111 @@ class ClipboardWatcher(QObject):
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         return "\n".join(lines)
 
-    def _looks_like_quiz_question(self, text: str) -> bool:
+    def _has_inline_options(self, text: str) -> bool:
+        """Detects single-line or inline MCQs like 'Question? A. foo B. bar ...'."""
+        matches = [m.group(1).upper() for m in _INLINE_OPTION_RE.finditer(text)]
+        if len(matches) < 2:
+            return False
+        # Require sequential option letters starting from A (e.g., A, B or A..E)
+        expected = list(OPTION_LABELS[: len(matches)])
+        if matches != expected:
+            return False
+        first_match = _INLINE_OPTION_RE.search(text)
+        return first_match is not None and first_match.start() >= 8
+
+    def _is_valid_unlabeled_options(self, option_lines: list[str]) -> bool:
+        """Checks that unlabeled lines look like concise MCQ choices, not prose paragraphs."""
+        if not (2 <= len(option_lines) <= 5):
+            return False
+        for line in option_lines:
+            if len(line) > 160 or ". " in line or line.endswith("?"):
+                return False
+        return True
+
+    def _prepare_mcq(self, text: str) -> str | None:
         """
-        Filters out random copies (single words, huge files, URLs)
-        so only likely quiz questions are sent to the AI.
+        Validates that `text` is an MCQ with answer options and normalizes
+        unlabeled (or numbered/bulleted) options to A..E in order.
+        Returns None for standalone questions without options or non-MCQ text.
         """
         if len(text) < 20 or len(text) > 2500:
-            return False
+            return None
         if text.lower().startswith(("http://", "https://", "www.")) and "\n" not in text:
-            return False
+            return None
 
-        option_pattern = re.compile(r"(?m)^\s*(\(?[A-Da-d1-4][\.\)\:]|\-)\s+")
-        if len(option_pattern.findall(text)) >= 2:
-            return True
+        lines = text.splitlines()
 
-        if len(text.splitlines()) >= 3:
-            return True
+        # 1. Multi-line explicit A-E lettered options (require question stem before options)
+        letter_indices = [i for i, line in enumerate(lines) if _LETTER_OPTION_RE.match(line)]
+        if 2 <= len(letter_indices) <= 5 and letter_indices[0] >= 1:
+            return text
 
-        if "?" in text:
-            return True
+        # 2. Multi-line numbered (1-5) or bulleted (-, *, •) options -> assign A..E
+        numbered = [(_NUMBER_OPTION_RE.match(line), i) for i, line in enumerate(lines)]
+        num_matches = [(m, i) for m, i in numbered if m]
+        if 2 <= len(num_matches) <= 5 and num_matches[0][1] >= 1:
+            stem = "\n".join(lines[: num_matches[0][1]])
+            if len(num_matches) >= 4 or "?" in stem or ":" in stem or "___" in stem:
+                labeled = [
+                    f"{OPTION_LABELS[idx]}. {m.group(3).strip()}"
+                    for idx, (m, _) in enumerate(num_matches)
+                ]
+                return f"{stem}\n" + "\n".join(labeled)
 
-        return False
+        bulleted = [(_BULLET_OPTION_RE.match(line), i) for i, line in enumerate(lines)]
+        bul_matches = [(m, i) for m, i in bulleted if m]
+        if 2 <= len(bul_matches) <= 5 and bul_matches[0][1] >= 1:
+            stem = "\n".join(lines[: bul_matches[0][1]])
+            if len(bul_matches) >= 4 or "?" in stem or ":" in stem or "___" in stem:
+                labeled = [
+                    f"{OPTION_LABELS[idx]}. {m.group(1).strip()}"
+                    for idx, (m, _) in enumerate(bul_matches)
+                ]
+                return f"{stem}\n" + "\n".join(labeled)
+
+        # 3. Single-line / inline labeled MCQs (e.g., "Question? A. One B. Two ...")
+        if self._has_inline_options(text):
+            return text
+
+        # 4. Unlabeled multi-line MCQs -> assign A..E in order
+        if len(lines) >= 3:
+            # 4a. Stem explicitly ends with ?, :, or contains fill-in-the-blank ___
+            split_idx = None
+            for i in range(len(lines) - 2):
+                line = lines[i]
+                if line.endswith(("?", ":")) or "___" in line:
+                    split_idx = i + 1
+                    break
+
+            if split_idx is not None:
+                candidate_options = lines[split_idx:]
+                if self._is_valid_unlabeled_options(candidate_options):
+                    stem = "\n".join(lines[:split_idx])
+                    labeled = [
+                        f"{OPTION_LABELS[idx]}. {opt}"
+                        for idx, opt in enumerate(candidate_options)
+                    ]
+                    return f"{stem}\n" + "\n".join(labeled)
+
+            # 4b. Question/quiz-verb stem (or incomplete sentence stem + 4-5 concise options)
+            is_prompt_stem = bool(_QUIZ_STARTER_RE.match(lines[0])) or (
+                4 <= len(lines[1:]) <= 5
+                and len(lines[0].split()) >= 3
+                and not lines[0].endswith((".", ";", "{", "}"))
+                and all(len(opt) <= 80 for opt in lines[1:])
+            )
+            if is_prompt_stem and self._is_valid_unlabeled_options(lines[1:]):
+                labeled = [
+                    f"{OPTION_LABELS[idx]}. {opt}"
+                    for idx, opt in enumerate(lines[1:])
+                ]
+                return f"{lines[0]}\n" + "\n".join(labeled)
+
+        return None
+
+    def _looks_like_quiz_question(self, text: str) -> bool:
+        """Returns True only when copied text is an MCQ containing answer options."""
+        return self._prepare_mcq(text) is not None
 
     def _on_clipboard_changed(self):
         """Schedules a debounced read whenever the user presses Ctrl+C."""
@@ -83,5 +183,6 @@ class ClipboardWatcher(QObject):
 
         self._last_text = cleaned_text
 
-        if self._looks_like_quiz_question(cleaned_text):
-            self.question_detected.emit(cleaned_text)
+        formatted_mcq = self._prepare_mcq(cleaned_text)
+        if formatted_mcq is not None:
+            self.question_detected.emit(formatted_mcq)

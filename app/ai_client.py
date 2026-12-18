@@ -21,19 +21,17 @@ def get_base_dir() -> Path:
 load_dotenv(dotenv_path=get_base_dir() / ".env", override=True)
 
 FULL_ANSWER_INSTRUCTION = """You are an accurate, concise quiz assistant.
-Analyze the user's multiple-choice question and options.
+Analyze the user's multiple-choice question and its answer options (labeled A through E, or assigned A, B, C, D, E in order if unlabeled).
 Respond in this exact format:
 Correct Answer: <Option Letter and Text>
 
 Explanation:
-<2-4 clear, concise sentences explaining why this answer is correct>
-
-If the question has no lettered options, give the direct answer and a brief explanation."""
+<2-4 clear, concise sentences explaining why this answer is correct>"""
 
 OPTION_ONLY_INSTRUCTION = """You are an accurate quiz assistant.
-Analyze the user's multiple-choice question and options.
-Return ONLY the single correct option letter (A, B, C, or D) with no punctuation, no extra words, and no explanation.
-If the question has no lettered options, return only the shortest possible direct answer (1-3 words)."""
+Analyze the user's multiple-choice question and its answer options.
+If the options do not have explicit labels, assign them in order as A (first), B (second), C (third), D (fourth), and E (fifth).
+Return ONLY the single correct option letter (A, B, C, D, or E) with no punctuation, no extra words, and no explanation."""
 
 
 def _friendly_error(exc: Exception) -> tuple[str, str]:
@@ -113,9 +111,9 @@ class GeminiClient:
         )
 
     def _normalize_option(self, text: str) -> str:
-        """Cleans responses like 'B.' or 'Option B' down to just 'B'."""
-        cleaned = text.strip()
-        match = re.fullmatch(r"(?:option\s+)?([A-Da-d])[\.\)\:]?", cleaned, re.IGNORECASE)
+        """Cleans responses like 'B.' or 'Option E' down to just 'B' or 'E'."""
+        cleaned = text.strip().strip("*").strip()
+        match = re.fullmatch(r"(?:option\s+)?([A-Ea-e])[\.\)\:]?", cleaned, re.IGNORECASE)
         if match:
             return match.group(1).upper()
         return cleaned
