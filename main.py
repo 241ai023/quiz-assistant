@@ -1,25 +1,44 @@
 import logging
 from logging.handlers import RotatingFileHandler
+import os
+from pathlib import Path
 import sys
-from PySide6.QtCore import QSettings
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
-from app.ai_client import AIWorker, GeminiClient, get_base_dir
-from app.clipboard import ClipboardWatcher
-from app.tray import SystemTrayManager, create_tray_icon
-from app.ui import MainWindow, ModeSelectorDialog, OptionPopup
 
 INSTANCE_SERVER_NAME = "ai_quiz_assistant_single_instance"
 
 
+def _get_base_dir() -> Path:
+    """Returns the .exe folder when packaged, or the project root during development."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def _ensure_std_streams():
+    """Redirects missing stdout/stderr streams in --windowed frozen builds."""
+    if getattr(sys, "frozen", False):
+        if sys.stdout is None:
+            sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        if sys.stderr is None:
+            sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
+class FlushingRotatingFileHandler(RotatingFileHandler):
+    """Rotating file handler that flushes immediately after every log record."""
+
+    def emit(self, record):
+        super().emit(record)
+        self.flush()
+
+
 def setup_logger() -> logging.Logger:
     """Configures a rotating log file next to the app/.exe."""
-    log_path = get_base_dir() / "quiz_assistant.log"
+    log_path = _get_base_dir() / "quiz_assistant.log"
     logger = logging.getLogger("quiz_assistant")
     logger.setLevel(logging.INFO)
 
     if not logger.handlers:
-        handler = RotatingFileHandler(
+        handler = FlushingRotatingFileHandler(
             log_path, maxBytes=500_000, backupCount=2, encoding="utf-8"
         )
         formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
@@ -29,20 +48,46 @@ def setup_logger() -> logging.Logger:
     return logger
 
 
+_ensure_std_streams()
+_startup_logger = setup_logger()
+
+
+def _handle_uncaught_exception(exc_type, exc_value, exc_tb):
+    _startup_logger.critical("Uncaught exception", exc_info=(exc_type, exc_value, exc_tb))
+    if sys.__excepthook__ is not None and sys.stderr is not None:
+        sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+
+sys.excepthook = _handle_uncaught_exception
+
+try:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    from app.ai_client import AIWorker, GeminiClient, get_base_dir
+    from app.clipboard import ClipboardWatcher
+    from app.tray import SystemTrayManager, create_tray_icon
+    from app.ui import MainWindow, ModeSelectorDialog, OptionPopup
+except Exception:
+    _startup_logger.exception("Fatal startup/import error before main() could run.")
+    sys.exit(1)
+
+
 def main():
     logger = setup_logger()
-    logger.info("Starting AI Quiz Assistant...")
+    base_dir = get_base_dir()
+    env_path = base_dir / ".env"
+    logger.info(
+        "Starting AI Quiz Assistant (frozen=%s, base_dir=%s, env_path=%s, env_exists=%s)...",
+        getattr(sys, "frozen", False),
+        base_dir,
+        env_path,
+        env_path.exists(),
+    )
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(create_tray_icon("Q"))
-
-    # Log any unexpected crashes to quiz_assistant.log
-    def handle_uncaught_exception(exc_type, exc_value, exc_tb):
-        logger.critical("Uncaught exception", exc_info=(exc_type, exc_value, exc_tb))
-        sys.__excepthook__(exc_type, exc_value, exc_tb)
-
-    sys.excepthook = handle_uncaught_exception
 
     # 1. Prevent duplicate instances (if already running, wake it up and exit)
     existing_socket = QLocalSocket()
@@ -62,7 +107,11 @@ def main():
     # 2. Initialize the Gemini client
     try:
         gemini_client = GeminiClient()
-        logger.info("Gemini client initialized (model=%s).", gemini_client.model)
+        logger.info(
+            "Gemini client initialized (model=%s, fallback=%s).",
+            gemini_client.model,
+            gemini_client.fallback_model,
+        )
     except ValueError as e:
         logger.error("Configuration error: %s", e)
         instance_server.close()

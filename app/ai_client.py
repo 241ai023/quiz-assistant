@@ -47,6 +47,7 @@ def _friendly_error(exc: Exception) -> tuple[str, str]:
             "connection",
             "network",
             "timeout",
+            "timed out",
             "dns",
             "disconnected",
             "remoteprotocolerror",
@@ -57,7 +58,14 @@ def _friendly_error(exc: Exception) -> tuple[str, str]:
             "Network Drop",
             "Connection to Gemini was interrupted. Check your internet/VPN and copy the question again.",
         )
-    if "503" in msg or "unavailable" in msg or "high demand" in msg or "overloaded" in msg:
+    if (
+        "503" in msg
+        or "504" in msg
+        or "unavailable" in msg
+        or "high demand" in msg
+        or "overloaded" in msg
+        or "deadline" in msg
+    ):
         return (
             "Server Busy",
             "Gemini is temporarily experiencing high demand. Try copying the question again in a moment.",
@@ -99,7 +107,10 @@ class GeminiClient:
         self._cache: dict[tuple[str, str], str] = {}
 
     def _create_client(self):
-        return genai.Client(api_key=self._api_key)
+        return genai.Client(
+            api_key=self._api_key,
+            http_options=types.HttpOptions(timeout=15000),  # 15-second hard timeout
+        )
 
     def _normalize_option(self, text: str) -> str:
         """Cleans responses like 'B.' or 'Option B' down to just 'B'."""
@@ -126,7 +137,14 @@ class GeminiClient:
                 err_text = str(exc).lower()
                 is_transient = any(
                     word in err_text
-                    for word in ("disconnected", "remoteprotocolerror", "timeout", "connection", "reset")
+                    for word in (
+                        "disconnected",
+                        "remoteprotocolerror",
+                        "timeout",
+                        "timed out",
+                        "connection",
+                        "reset",
+                    )
                 )
                 if attempt == 0 and is_transient:
                     with self._client_lock:
@@ -152,7 +170,20 @@ class GeminiClient:
             err_text = str(exc).lower()
             is_busy = any(
                 word in err_text
-                for word in ("503", "unavailable", "high demand", "overloaded", "disconnected")
+                for word in (
+                    "503",
+                    "504",
+                    "429",
+                    "unavailable",
+                    "high demand",
+                    "overloaded",
+                    "deadline",
+                    "quota",
+                    "resource_exhausted",
+                    "disconnected",
+                    "timeout",
+                    "timed out",
+                )
             )
             if is_busy and self.fallback_model and self.fallback_model != self.model:
                 answer = self._call_model(self.fallback_model, question_text, instruction)

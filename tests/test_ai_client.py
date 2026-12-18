@@ -15,6 +15,8 @@ class TestFriendlyError(unittest.TestCase):
     def test_server_busy_503(self):
         short, _ = _friendly_error(RuntimeError("503 Service Unavailable: high demand"))
         self.assertEqual(short, "Server Busy")
+        short_504, _ = _friendly_error(RuntimeError("504 DEADLINE_EXCEEDED: Deadline expired"))
+        self.assertEqual(short_504, "Server Busy")
 
     def test_rate_limit_429(self):
         short, _ = _friendly_error(RuntimeError("429 RESOURCE_EXHAUSTED"))
@@ -68,6 +70,42 @@ class TestGeminiClient(unittest.TestCase):
         calls = mock_client.models.generate_content.call_args_list
         self.assertEqual(calls[0].kwargs["model"], "primary-model")
         self.assertEqual(calls[1].kwargs["model"], "fallback-model")
+
+    @patch("app.ai_client.time.sleep", return_value=None)
+    @patch("app.ai_client.genai.Client")
+    def test_fallback_on_timeout(self, mock_genai_client, _mock_sleep):
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = [
+            TimeoutError("Request timed out after 15000ms"),
+            TimeoutError("Request timed out after 15000ms"),
+            SimpleNamespace(text="A"),
+        ]
+        mock_genai_client.return_value = mock_client
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=False):
+            client = GeminiClient(model="primary-model", fallback_model="fallback-model")
+            result = client.get_answer("Q3?\nA. Yes\nB. No", "option_only")
+
+        self.assertEqual(result, "A")
+        calls = mock_client.models.generate_content.call_args_list
+        self.assertEqual(calls[0].kwargs["model"], "primary-model")
+        self.assertEqual(calls[1].kwargs["model"], "primary-model")
+        self.assertEqual(calls[2].kwargs["model"], "fallback-model")
+
+    @patch("app.ai_client.genai.Client")
+    def test_fallback_on_429_quota(self, mock_genai_client):
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = [
+            RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded"),
+            SimpleNamespace(text="D"),
+        ]
+        mock_genai_client.return_value = mock_client
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=False):
+            client = GeminiClient(model="primary-model", fallback_model="fallback-model")
+            result = client.get_answer("Q4?\nA. 1\nD. 4", "option_only")
+
+        self.assertEqual(result, "D")
 
 
 if __name__ == "__main__":
