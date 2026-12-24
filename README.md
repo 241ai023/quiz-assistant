@@ -4,7 +4,7 @@ AI Quiz Assistant is a Windows app for practicing multiple-choice questions. Cop
 
 Choose **Full Answer** to see the question, the selected choice, and an explanation. Choose **Option Only** to see just the letter in a small pop-up and on the tray icon.
 
-**[Download the user manual (PDF)](https://github.com/241ai023/quiz-assistant/releases/download/v2.0/AI-Quiz-Assistant-v2.0-User-Manual.pdf)** for step-by-step setup, a practice question, and troubleshooting.
+**[Download for Windows x64 (ZIP)](https://github.com/241ai023/quiz-assistant/releases/download/v2.0/AIQuizAssistant-v2.0-Windows-x64.zip)** · **[Download the user manual (PDF)](https://github.com/241ai023/quiz-assistant/releases/download/v2.0/AI-Quiz-Assistant-v2.0-User-Manual.pdf)**
 
 > **Before you start**
 >
