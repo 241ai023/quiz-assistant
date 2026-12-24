@@ -1,148 +1,189 @@
-# AI Quiz Assistant
+# AI Quiz Assistant 2.0
 
-A lightweight Windows desktop assistant powered by **PySide6** and the **Google Gemini API**. Copy any quiz question to your clipboard (`Ctrl+C`) and get instant answers—either inside a sleek frosted-glass window with full explanations or silently via a non-focus-stealing corner badge and system tray icon.
+AI Quiz Assistant is a Windows app for practicing multiple-choice questions. Copy a question or select part of your screen. Google Gemini suggests an answer and can explain it.
 
----
+Choose **Full Answer** to see the question, the selected choice, and an explanation. Choose **Option Only** to see just the letter in a small pop-up and on the tray icon.
 
-## Features
+> **Before you start**
+>
+> The app sends copied text to Gemini automatically when it looks like a quiz question. It can mistake other text for a question. To review each question first, open **Settings → General**, turn off **Automatically send detected questions to Gemini**, and select **Save changes**.
 
-- **Automatic Clipboard Monitoring:** Listens for `Ctrl+C` events with a 50ms debounce to avoid clipboard lock collisions with browsers and PDF readers, filtering out short snippets, single URLs, and oversized text (> 2,500 characters).
-- **Two Answer Modes:**
-  - **Full Answer Mode:** Displays the detected question, a highlighted **Correct Answer** banner with one-click **Copy Answer** (protected against re-triggering the watcher), and a concise explanation inside a frameless dark glassmorphism window.
-  - **Option-Only Mode:** Runs quietly in the Windows system tray and shows only the answer letter (`A`–`E`) in a floating, always-on-top corner pop-up with a fade animation and countdown bar—without stealing focus.
-- **Customizable Pop-up Preferences:** Toggle Option-Only pop-ups on/off and choose display durations (`2s`, `4s`, `6s`, `8s`, `10s`) from either the main window footer or the system tray menu. Settings persist automatically via `QSettings`.
-- **Rich System Tray Integration:**
-  - Dynamic vector-rendered status icons: brand `Q` (idle), amber `...` (thinking), emerald `A`–`E` (answer ready), rose `!` (error), and slate `Q` (paused).
-  - Right-click menu for **Open Window**, **Show Last Answer**, mode switching, pop-up settings, **Pause Listening**, and **Quit**.
-- **Fast & Resilient AI Pipeline:**
-  - Non-blocking background `QThread` (`AIWorker`) with request IDs to discard stale replies if you copy quickly.
-  - In-memory response caching per `(question, mode)` for instant repeat lookups.
-  - Automatic socket reset + retry on transient disconnects, plus automatic fallback to `GEMINI_FALLBACK_MODEL` on `503` / high-demand errors.
-- **Single-Instance Protection & Logging:** Launching the app a second time wakes the existing window instead of creating duplicate tray icons, and runtime events/errors are written to a rotating `quiz_assistant.log`.
+[Set up the app](#set-up-the-app) · [Try a question](#try-a-question) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [For developers](#for-developers)
 
----
+![Full Answer mode showing a practice question about a train, four choices, and an explanation of the highlighted answer](docs/midnight-emerald.png)
 
-## Project Structure
+## Set up the app
 
-```text
-quiz-assistant/
-├── app/
-│   ├── __init__.py       # Package marker
-│   ├── ai_client.py      # Gemini API client, caching, retries, fallback & AIWorker thread
-│   ├── clipboard.py      # Debounced clipboard watcher & quiz-question heuristic filter
-│   ├── tray.py           # Vector squircle icon renderer & SystemTrayManager menu
-│   └── ui.py             # Hybrid glassmorphism ModeSelectorDialog, MainWindow & OptionPopup
-├── tests/
-│   ├── __init__.py
-│   ├── test_ai_client.py # Unit tests for GeminiClient caching, fallback & error mapping
-│   ├── test_clipboard.py # Unit tests for clipboard cleaning & question filtering
-│   └── test_ui.py        # Unit tests for UI parsing, pop-up sizing & tray pause state
-├── .env.example          # Environment variable template
-├── .gitignore            # Excludes venv, .env, build artifacts, and local logs
-├── icon.ico              # Multi-resolution Windows application icon
-├── main.py               # Application entry point, single-instance server & signal wiring
-├── make_icon.py          # Helper script to regenerate multi-resolution icon.ico
-├── requirements.txt      # Python dependencies
-└── README.md
-```
+You need Windows 10 or 11, an internet connection, and a Gemini API key. An API key lets the app use Gemini through your Google account. You can get one from [Google AI Studio](https://aistudio.google.com/).
 
----
+### If you have the Windows app
 
-## Installation
+1. If you received a ZIP file, extract the whole folder.
+2. Open the folder that contains `AIQuizAssistant.exe`. Keep the `_internal` folder beside it.
+3. [Add your API key](#add-your-api-key) in that folder. Skip this step if your key is already set up.
+4. Double-click `AIQuizAssistant.exe` and choose **Full Answer** for your first try.
 
-### Prerequisites
+You do not need to install Python for this version.
 
-- **Windows 10 / 11** (recommended for native tray and foreground window support)
-- **Python 3.10+**
-- A **Google Gemini API key** from [Google AI Studio](https://aistudio.google.com/)
+### If you have the Python source code
 
-### Setup
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/241ai023/quiz-assistant.git
-   cd quiz-assistant
-   ```
-
-2. **Create and activate a virtual environment:**
-   ```powershell
-   python -m venv venv
-   .\venv\Scripts\Activate.ps1
-   ```
-
-3. **Install dependencies:**
-   ```powershell
-   pip install -r requirements.txt
-   ```
-
-4. **Configure environment variables:**
-   Copy `.env.example` to `.env` in the project root and add your Gemini API key:
-   ```powershell
-   copy .env.example .env
-   ```
-   Edit `.env`:
-   ```env
-   GEMINI_API_KEY=your_actual_api_key_here
-   GEMINI_MODEL=gemini-4-hydrogen
-   GEMINI_FALLBACK_MODEL=gemini-3.8-flash
-   ```
-   - `GEMINI_API_KEY` *(required)*: Your Google Gemini API key.
-   - `GEMINI_MODEL` *(optional)*: Primary model name (defaults to `gemini-4-hydrogen`).
-   - `GEMINI_FALLBACK_MODEL` *(optional)*: Fallback model used automatically when the primary model is busy or unavailable (defaults to `gemini-3.8-flash`).
-
----
-
-## Usage
-
-1. **Start the assistant:**
-   ```powershell
-   python main.py
-   ```
-2. **Select a startup mode:**
-   - **Full Answer Mode:** Opens the glass window immediately.
-   - **Option-Only Mode:** Minimizes silently to the system tray.
-3. **Copy a quiz question (`Ctrl+C`):**
-   - Multiple-choice questions with options (`A`–`E`, `1`–`5`, bullets, or unlabeled multi-line choices) between 20 and 2,500 characters are automatically detected. Unlabeled options are automatically assigned `A` through `E` in order.
-   - Standalone questions without options (e.g., `"What is the capital of India?"`), single URLs, short selections, and oversized code/document copies are ignored.
-4. **Manage from the window or system tray:**
-   - Switch between **Full Answer** and **Option Only** anytime from the top segmented toggle or tray menu.
-   - Click **Copy Answer** in the answer banner to copy the answer without re-triggering Gemini.
-   - Close (`×`) the main window to hide it back to the tray; right-click the tray icon and choose **Quit** to exit completely.
-   - Use **Show Last Answer** in the tray menu to re-display the most recent result.
-
----
-
-## Running Tests
-
-Unit tests use Python's built-in `unittest` module and mock the Gemini API so they run offline:
+Install Python 3.10 or later. Open PowerShell in the folder that contains `main.py`. Run these commands once to set up the project.
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
----
+[Add your API key](#add-your-api-key) beside `main.py`. Then run this command each time you want to start the app.
 
-## Building a Standalone `.exe` (Optional)
+```powershell
+.\venv\Scripts\python.exe main.py
+```
 
-If you want to package the app for Windows with PyInstaller:
+### Add your API key
 
-1. Regenerate `icon.ico` if you customized the logo in `app/tray.py`:
-   ```powershell
-   python make_icon.py
-   ```
-2. Install PyInstaller (`pip install pyinstaller`) and build in `--onedir` mode:
-   ```powershell
-   pyinstaller --noconfirm --clean --onedir --windowed --icon=icon.ico --collect-data certifi --name=AIQuizAssistant main.py
-   ```
-3. Copy your `.env` file into `dist\AIQuizAssistant\.env` so `AIQuizAssistant.exe` can load `GEMINI_API_KEY` regardless of where it is launched from:
-   ```powershell
-   Copy-Item .env dist\AIQuizAssistant\.env
+1. If the folder contains `.env.example`, make a copy and name the copy `.env`. Otherwise, create a file called `.env` in Notepad. When saving, choose **All files** so the name does not end in `.txt`.
+2. Open `.env` and replace the placeholder below with your own key.
+
+   ```env
+   GEMINI_API_KEY=your_actual_api_key_here
    ```
 
----
+3. Save the file. If the app is already open, quit it from the system tray and start it again.
+
+Keep your key private. Leave `.env` out of any folder you share. If you use both versions, each looks for `.env` in its own folder.
+
+## Try a question
+
+In **Full Answer** mode, select the whole example below and press **Ctrl+C**.
+
+```text
+What is 15% of 240?
+A. 24
+B. 30
+C. 36
+D. 42
+```
+
+If automatic sending is off, click **Clipboard**, check the preview, and choose **Send to Gemini**.
+
+The expected answer is **C. 36** because `240 × 0.15 = 36`. Gemini can make mistakes, so check the explanation as you practice.
+
+### Use a screenshot
+
+1. Click **Screenshot**. The app hides its window.
+2. Drag a box around the question and all its choices. Press **Esc** to cancel.
+3. Check the preview and click **Send to Gemini**. The app sends only the selected area.
+
+### Use the controls
+
+| What you want to do | How to do it |
+| --- | --- |
+| Copy text from a result | Click **Copy question** or **Copy Answer**. |
+| Try a failed request again | Click **Retry**. This also works for the last failed screenshot. |
+| Find a previous answer | Open **History**, search for a word, select a result, and click **Show answer**. |
+| Clear the current result | Click **Clear**. Your history stays available. |
+| Remove saved answers for this session | Open **History** and click **Clear history**. This also clears answers the app remembers for repeat questions. |
+| Pause automatic sending | Right-click the tray icon and choose **Pause Listening**. You can still use **Clipboard** and **Screenshot**. |
+| Reopen the window | Right-click the tray icon and choose **Open Window**. |
+| Exit the app | Right-click the tray icon and choose **Quit**. Closing the window with **×** leaves the app running. |
+
+The **system tray** is the area beside the Windows clock. If you cannot see the app icon, click the small arrow there to show hidden icons.
+
+The bottom of the window shows how many answers you received, the average wait, and how many answers were **cached**. A cached answer comes from an earlier request in the same session. The average includes repeat answers and excludes failed requests.
+
+## Settings
+
+Click the sliders icon at the top of the window or choose **Settings** from the tray menu. Select **Save changes** when you finish.
+
+| Section | What you can change |
+| --- | --- |
+| **General** | Choose a startup mode and decide whether to send copied questions automatically. |
+| **AI configuration** | Choose the main Gemini model and an optional backup model. Leave the backup field empty to disable it. |
+| **Appearance** | Choose Midnight Emerald or Daylight, adjust text size, and pick an accent color. |
+| **Notifications** | Turn the answer pop-up on or off, choose a corner, and set how long it stays visible. |
+| **Privacy** | Keep the last 10, 25, or 50 results, or turn history off. Turning it off also disables caching. |
+| **About** | Check the app version. |
+
+Settings carry over when you restart. History ends when you quit. For screenshots, history keeps the text Gemini read and its answer. A failed screenshot stays in memory for **Retry** until you submit another question, get a successful answer, or quit.
 
 ## Troubleshooting
 
-- **`GEMINI_API_KEY not found`:** Ensure `.env` exists in the project root (or next to `AIQuizAssistant.exe`) and contains a valid `GEMINI_API_KEY`.
-- **`Server Busy` / `Network Drop`:** Check your internet/VPN connection or set `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` in `.env` to an available Gemini model.
-- **Inspect Logs:** Check `quiz_assistant.log` in the application directory for detailed timestamps and error traces.
+| Problem | What to try |
+| --- | --- |
+| The app cannot find my key | Check that `.env` is beside the file you launched. Make sure it is not named `.env.txt`. Restart the app after editing it. |
+| Nothing happens when I copy a question | Check **Pause Listening** and **Settings → General**. Copy the question and 2 to 5 choices together. Try **Clipboard** to preview it. |
+| The app cannot read my choices | Put each choice on its own line and label them A, B, C, and so on. Copied questions must contain 20 to 2,500 characters. For unusual layouts, try **Screenshot**. |
+| I copied several questions but only saw the last answer | Wait for each answer before copying another question. The app gives priority to the latest question. |
+| I see **Server Busy**, **Network Drop**, or **Rate Limit** | Check your connection, wait a moment, and click **Retry**. If the rate limit continues, check your Gemini usage. |
+| A screenshot fails | Include all choices and make sure the text is readable. Your model needs to support images and structured replies. |
+| Changing the model in `.env` has no effect | Open **Settings → AI configuration**. Model names saved there take priority over `.env`. |
+| I still see the old version | Quit the running app from the tray, then open the updated executable. |
+
+For more details, open `quiz_assistant.log` beside `main.py` or `AIQuizAssistant.exe`.
+
+## For developers
+
+<details>
+<summary>Get the code and build the Windows app</summary>
+
+```powershell
+git clone https://github.com/241ai023/quiz-assistant.git
+Set-Location quiz-assistant
+```
+
+Follow the [Python setup](#if-you-have-the-python-source-code). The app uses PySide6 for the interface and the Google Gen AI SDK for requests. You can set `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL` in `.env`.
+
+Quit the app before rebuilding. If you have a key or logs in the existing output folder, back them up before replacing it. Run `make_icon.py` first if you changed the icon.
+
+```powershell
+.\venv\Scripts\python.exe -m pip install pyinstaller
+.\venv\Scripts\python.exe -m PyInstaller --onedir --windowed --icon=icon.ico --collect-data certifi --name=AIQuizAssistant main.py
+```
+
+The output is in `dist\AIQuizAssistant`. For local use, add your own `.env` beside the executable. Rebuild after changing the Python code.
+
+</details>
+
+<details>
+<summary>Run offline tests and live checks</summary>
+
+The offline tests use sample replies and do not contact Gemini.
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Each live check sends two practice questions to Gemini and uses API quota. It uses a separate test clipboard. It checks both answer modes, settings, and question cards. When history is on, it also checks search, restoring answers, and caching.
+
+```powershell
+.\venv\Scripts\python.exe main.py --check-live
+$LASTEXITCODE
+(Start-Process -FilePath .\dist\AIQuizAssistant\AIQuizAssistant.exe -ArgumentList '--check-live' -WindowStyle Hidden -Wait -PassThru).ExitCode
+```
+
+An exit code of `0` means the check passed. See each version's log for details. These checks skip physical screen selection and native Windows effects.
+
+</details>
+
+<details>
+<summary>Measure answer accuracy and response time</summary>
+
+These commands send practice questions and sample images to Gemini. They use API quota. The answer key stays on your computer.
+
+```powershell
+.\venv\Scripts\python.exe benchmark.py --live --output rerun.json
+.\venv\Scripts\python.exe benchmark.py --live --holdout --output rerun-holdout.json
+```
+
+The first six questions adapt IndiaBIX exercises on [trains](https://www.indiabix.com/aptitude/problems-on-trains/) and [time and work](https://www.indiabix.com/aptitude/time-and-work/). The remaining questions are original.
+
+| Saved run | Correct letters | Median wait | Longest wait |
+| --- | ---: | ---: | ---: |
+| [First text run](benchmark-results.json) | 10/12 | 4.64 s | 5.53 s |
+| [Updated text and image run](benchmark-updated.json) | 16/16 | 1.66 s | 4.00 s |
+| [New questions](benchmark-holdout.json) | 8/8 | 2.76 s | 4.50 s |
+
+The first run excluded four images because a missing font made them unreadable. The two later runs used 20 different questions. Four appeared again as images. Scores cover the selected letters only. Timing covers successful requests from submission to reply and excludes manual screen selection, preview, and display time. Results can vary.
+
+</details>

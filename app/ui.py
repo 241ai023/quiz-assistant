@@ -20,234 +20,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from app.tray import render_brand_pixmap
 
-GLASS_STYLESHEET = """
-QWidget {
-    color: #e2e8f0;
-    font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
-    font-size: 13px;
-}
 
-/* Main frosted glass shell */
-QFrame#GlassWindow {
-    background-color: rgba(0, 0, 0, 242);
-    border: 1px solid rgba(255, 255, 255, 34);
-    border-radius: 16px;
-}
-
-/* Subtle frosted inner cards */
-QFrame#GlassCard {
-    background-color: rgba(255, 255, 255, 11);
-    border: 1px solid rgba(255, 255, 255, 24);
-    border-radius: 12px;
-}
-
-/* Emerald highlighted answer banner */
-QFrame#AnswerBanner {
-    background-color: rgba(16, 185, 129, 28);
-    border: 1px solid rgba(52, 211, 153, 95);
-    border-radius: 12px;
-}
-
-/* Clickable startup mode cards */
-QFrame#ModeCard {
-    background-color: rgba(255, 255, 255, 12);
-    border: 1px solid rgba(255, 255, 255, 28);
-    border-radius: 14px;
-}
-QFrame#ModeCard:hover {
-    background-color: rgba(56, 189, 248, 26);
-    border: 1px solid rgba(56, 189, 248, 165);
-}
-
-QLabel#AppTitle {
-    font-size: 15px;
-    font-weight: 700;
-    color: #f8fafc;
-    background: transparent;
-}
-QLabel#DialogHeading {
-    font-size: 19px;
-    font-weight: 700;
-    color: #ffffff;
-    background: transparent;
-}
-QLabel#MutedText {
-    color: #94a3b8;
-    font-size: 12px;
-    background: transparent;
-}
-QLabel#SectionLabel {
-    color: #94a3b8;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.8px;
-    background: transparent;
-}
-QLabel#AnswerHeadline {
-    color: #ecfdf5;
-    font-size: 15px;
-    font-weight: 700;
-    background: transparent;
-}
-QLabel#StatusPill {
-    background-color: rgba(255, 255, 255, 14);
-    border: 1px solid rgba(255, 255, 255, 24);
-    border-radius: 10px;
-    padding: 3px 10px;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-/* Window minimize & close icon buttons */
-QPushButton#WindowControlBtn {
-    background: transparent;
-    color: #94a3b8;
-    border: none;
-    border-radius: 7px;
-    font-size: 15px;
-    font-weight: 600;
-}
-QPushButton#WindowControlBtn:hover {
-    background-color: rgba(255, 255, 255, 22);
-    color: #ffffff;
-}
-QPushButton#CloseBtn {
-    background: transparent;
-    color: #94a3b8;
-    border: none;
-    border-radius: 7px;
-    font-size: 16px;
-    font-weight: 600;
-}
-QPushButton#CloseBtn:hover {
-    background-color: rgba(244, 63, 94, 185);
-    color: #ffffff;
-}
-
-/* Segmented mode switcher pill */
-QFrame#SegmentedBar {
-    background-color: rgba(255, 255, 255, 10);
-    border: 1px solid rgba(255, 255, 255, 24);
-    border-radius: 10px;
-}
-QPushButton#SegmentBtn {
-    background: transparent;
-    color: #94a3b8;
-    border: none;
-    border-radius: 7px;
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: 600;
-}
-QPushButton#SegmentBtn:hover {
-    color: #f8fafc;
-}
-QPushButton#SegmentBtn:checked {
-    background-color: qlineargradient(
-        x1: 0, y1: 0, x2: 1, y2: 0,
-        stop: 0 #4f46e5,
-        stop: 1 #06b6d4
-    );
-    color: #ffffff;
-}
-
-/* Action buttons */
-QPushButton#GlassButton {
-    background-color: rgba(255, 255, 255, 16);
-    color: #e2e8f0;
-    border: 1px solid rgba(255, 255, 255, 28);
-    border-radius: 8px;
-    padding: 6px 14px;
-    font-size: 12px;
-    font-weight: 600;
-}
-QPushButton#GlassButton:hover {
-    background-color: rgba(255, 255, 255, 30);
-    color: #ffffff;
-}
-QPushButton#CopyBtn {
-    background-color: rgba(16, 185, 129, 45);
-    color: #a7f3d0;
-    border: 1px solid rgba(52, 211, 153, 110);
-    border-radius: 7px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 700;
-}
-QPushButton#CopyBtn:hover {
-    background-color: rgba(16, 185, 129, 85);
-    color: #ffffff;
-}
-
-/* Translucent text areas */
-QTextEdit {
-    background: transparent;
-    color: #e2e8f0;
-    border: none;
-    selection-background-color: rgba(6, 182, 212, 110);
-}
-QScrollBar:vertical {
-    background: transparent;
-    width: 6px;
-    margin: 2px 0;
-}
-QScrollBar::handle:vertical {
-    background: rgba(255, 255, 255, 45);
-    border-radius: 3px;
-    min-height: 24px;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0;
-}
-
-/* Option-Only settings bar controls */
-QCheckBox#GlassCheck {
-    color: #cbd5e1;
-    font-size: 12px;
-    font-weight: 600;
-    spacing: 7px;
-    background: transparent;
-}
-QCheckBox#GlassCheck::indicator {
-    width: 15px;
-    height: 15px;
-    border-radius: 4px;
-    border: 1px solid rgba(255, 255, 255, 55);
-    background-color: rgba(255, 255, 255, 14);
-}
-QCheckBox#GlassCheck::indicator:checked {
-    background-color: #06b6d4;
-    border: 1px solid #22d3ee;
-}
-QComboBox#GlassCombo {
-    background-color: rgba(255, 255, 255, 16);
-    color: #f8fafc;
-    border: 1px solid rgba(255, 255, 255, 32);
-    border-radius: 7px;
-    padding: 3px 10px;
-    font-size: 12px;
-    font-weight: 600;
-    min-width: 58px;
-}
-QComboBox#GlassCombo:disabled {
-    color: #64748b;
-    background-color: rgba(255, 255, 255, 8);
-    border: 1px solid rgba(255, 255, 255, 16);
-}
-QComboBox#GlassCombo::drop-down {
-    border: none;
-    width: 18px;
-}
-QComboBox#GlassCombo QAbstractItemView {
-    background-color: #28282c;
-    color: #f8fafc;
-    border: 1px solid rgba(255, 255, 255, 40);
-    selection-background-color: #0891b2;
-    outline: 0;
-}
-"""
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QSizePolicy, QGridLayout, QLineEdit, QListWidget, QBoxLayout, QScrollArea
+from app.design import Combo, Button, Loading, palette, style, icon
 
 
 def _apply_ambient_shadow(widget: QWidget, blur: int = 28, y_offset: int = 8):
@@ -343,14 +120,14 @@ class ModeSelectorDialog(QDialog):
         self.setWindowTitle("AI Quiz Assistant - Select Mode")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedSize(500, 310)
-        self.setStyleSheet(GLASS_STYLESHEET)
+        self.setFixedSize(570, 360)
+        self.setStyleSheet(style(palette()))
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 14, 14, 14)
 
         shell = QFrame()
-        shell.setObjectName("GlassWindow")
+        shell.setObjectName("Shell")
         _apply_ambient_shadow(shell)
         outer.addWidget(shell)
 
@@ -365,7 +142,7 @@ class ModeSelectorDialog(QDialog):
         header_layout.setSpacing(10)
 
         logo_lbl = QLabel()
-        logo_lbl.setPixmap(render_brand_pixmap(26, label="Q"))
+        logo_lbl.setPixmap(icon("Spark", "#34d399", 26).pixmap(26, 26))
         logo_lbl.setStyleSheet("background: transparent;")
 
         app_title = QLabel("AI Quiz Assistant")
@@ -373,7 +150,9 @@ class ModeSelectorDialog(QDialog):
 
         close_btn = QPushButton("×")
         close_btn.setObjectName("CloseBtn")
-        close_btn.setFixedSize(28, 28)
+        close_btn.setText("")
+        close_btn.setIcon(icon("Close", "#fafafa"))
+        close_btn.setFixedSize(34, 34)
         close_btn.clicked.connect(self.reject)
 
         header_layout.addWidget(logo_lbl)
@@ -396,7 +175,7 @@ class ModeSelectorDialog(QDialog):
 
         full_card = ModeCard(
             badge_text="FULL VIEW",
-            accent_hex="#4f46e5",
+            accent_hex="#047857",
             title="Full Answer Mode",
             description="Opens the glass window with the correct option and a concise explanation.",
         )
@@ -404,7 +183,7 @@ class ModeSelectorDialog(QDialog):
 
         option_card = ModeCard(
             badge_text="SILENT",
-            accent_hex="#0891b2",
+            accent_hex="#5855b9",
             title="Option-Only Mode",
             description="Stays hidden in the tray and flashes only A, B, C, D, or E in a sleek corner badge.",
         )
@@ -422,6 +201,189 @@ class ModeSelectorDialog(QDialog):
     def _select_mode(self, mode: str):
         self.selected_mode = mode
         self.accept()
+
+
+def label(text, role=""):
+    widget = QLabel(text)
+    widget.setObjectName(role)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    return widget
+
+
+def card(name, horizontal=False, margin=14):
+    frame = QFrame()
+    frame.setObjectName(name)
+    box = QHBoxLayout(frame) if horizontal else QVBoxLayout(frame)
+    box.setContentsMargins(margin, margin, margin, margin)
+    box.setSpacing(9)
+    return frame, box
+
+
+class QuestionView(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.raw = self.placeholder = ""
+        self.rows = []
+        self.columns = 0
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(14)
+        self.stem = label("", "Heading")
+        self.stem.setWordWrap(True)
+        self.stem.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.addWidget(self.stem)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(8)
+        box.addLayout(self.grid)
+
+    def setPlaceholderText(self, text):
+        self.placeholder = text
+        if not self.raw:
+            self.stem.setText(text)
+
+    def toPlainText(self):
+        return self.raw
+
+    def clear(self):
+        self.present("", "")
+
+    def present(self, text, answer):
+        self.raw = text
+        for row in self.rows:
+            self.grid.removeWidget(row)
+            row.hide()
+            row.deleteLater()
+        self.rows.clear()
+        self.columns = 0
+        matches = list(re.finditer(r"(?m)^\(?([a-eA-E])[.):]\s+", text))
+        if len(matches) < 2:
+            matches = list(re.finditer(r"(?<!\S)\(?([a-eA-E])[.)]\s+", text))
+        keys = "".join(m[1].upper() for m in matches)
+        if len(keys) < 2 or keys != "ABCDE"[:len(keys)]:
+            self.stem.setText(text or self.placeholder)
+            return
+        self.stem.setText(text[:matches[0].start()].strip())
+        for i, m in enumerate(matches):
+            end = matches[i+1].start() if i+1 < len(keys) else len(text)
+            value = text[m.end():end].strip()
+            active = keys[i] == answer
+            row, box = card("Selected" if active else "Choice", True, 9)
+            badge = label(keys[i], "Picked" if active else "Badge")
+            badge.setFixedSize(26, 26)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            box.addWidget(badge)
+            row.body = label(value)
+            row.body.setWordWrap(True)
+            row.body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            box.addWidget(row.body, 1)
+            if active:
+                tick = label("")
+                tick.setPixmap(icon("Check", self.window().colors["mark"]).pixmap(18, 18))
+                box.addWidget(tick)
+            self.rows.append(row)
+        self.reflow()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.reflow()
+
+    def reflow(self):
+        cols = 2 if self.width() >= 520 and all(
+            "\n" not in row.body.text() and row.body.fontMetrics().horizontalAdvance(row.body.text())
+            < self.width()//2 - 95 for row in self.rows) else 1
+        if cols == self.columns:
+            return
+        self.columns = cols
+        for row in self.rows:
+            self.grid.removeWidget(row)
+        for i, row in enumerate(self.rows):
+            self.grid.addWidget(row, i//cols, i%cols)
+        self.grid.setColumnStretch(0, 1)
+        self.grid.setColumnStretch(1, int(cols == 2))
+
+
+class HistoryDrawer(QFrame):
+    chosen = Signal(str, str)
+    cleared = Signal()
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("Drawer")
+        self.items = []
+        box = QVBoxLayout(self)
+        box.setContentsMargins(16, 18, 16, 18)
+        box.setSpacing(12)
+        top = QHBoxLayout()
+        top.addWidget(label("Session history", "Title"))
+        top.addStretch()
+        close = Button("Close", flat=True)
+        close.clicked.connect(self.hide)
+        top.addWidget(close)
+        box.addLayout(top)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search questions and answers")
+        self.search.setClearButtonEnabled(True)
+        box.addWidget(self.search)
+        self.listing = QListWidget()
+        self.listing.setWordWrap(False)
+        self.listing.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        box.addWidget(self.listing)
+        self.detail = QTextEdit()
+        self.detail.setReadOnly(True)
+        self.detail.setMaximumHeight(156)
+        box.addWidget(self.detail)
+        self.open_btn = QPushButton("Show answer")
+        self.open_btn.setObjectName("Primary")
+        self.open_btn.clicked.connect(self.select)
+        box.addWidget(self.open_btn)
+        clear = Button("Clear", "Clear history", True)
+        clear.clicked.connect(self.cleared.emit)
+        box.addWidget(clear)
+        self.search.textChanged.connect(self.refresh)
+        self.listing.currentRowChanged.connect(self.preview)
+        self.listing.itemDoubleClicked.connect(self.select)
+        self.slide = QPropertyAnimation(self, b"pos", self)
+        self.slide.setDuration(230)
+        self.slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.hide()
+
+    def refresh(self):
+        query = self.search.text().casefold()
+        self.matches = [pair for pair in self.items if query in "\n".join(pair).casefold()]
+        self.listing.clear()
+        for q, a in self.matches:
+            fm = self.listing.fontMetrics()
+            title = fm.elidedText(q.splitlines()[0], Qt.TextElideMode.ElideRight, 268)
+            summary = fm.elidedText(a.splitlines()[0].removeprefix("Correct Answer: "), Qt.TextElideMode.ElideRight, 268)
+            self.listing.addItem(title + "\n" + summary)
+        self.open_btn.setEnabled(bool(self.matches))
+        self.listing.setCurrentRow(0)
+        self.preview(self.listing.currentRow())
+
+    def preview(self, i):
+        self.detail.setPlainText("\n\n".join(self.matches[i]) if i >= 0 else "No matching questions")
+
+    def select(self):
+        i = self.listing.currentRow()
+        if i >= 0:
+            self.chosen.emit(*self.matches[i])
+            self.hide()
+
+    def place(self):
+        self.slide.stop()
+        self.setGeometry(self.parent().width()-360, 0, 360, self.parent().height())
+
+    def reveal(self, items):
+        self.items = items.copy()
+        self.search.clear()
+        self.refresh()
+        self.place()
+        self.show()
+        self.raise_()
+        self.search.setFocus()
+        self.slide.setStartValue(QPoint(self.parent().width(), 0))
+        self.slide.setEndValue(self.pos())
+        self.slide.start()
 
 
 class MainWindow(QMainWindow):
@@ -447,198 +409,178 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("AI Quiz Assistant")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.resize(620, 540)
-        self.setMinimumSize(500, 440)
-        self.setStyleSheet(GLASS_STYLESHEET)
-
-        # Transparent outer wrapper gives room for the ambient shadow
+        self.resize(778, 704)
+        self.setMinimumSize(530, 475)
         wrapper = QWidget()
         self.setCentralWidget(wrapper)
         outer = QVBoxLayout(wrapper)
-        outer.setContentsMargins(14, 14, 14, 14)
-
-        self.shell = QFrame()
-        self.shell.setObjectName("GlassWindow")
-        _apply_ambient_shadow(self.shell)
+        outer.setContentsMargins(10, 10, 10, 10)
+        self.shell, layout = card("Shell", margin=18)
+        _apply_ambient_shadow(self.shell, 19, 3)
         outer.addWidget(self.shell)
-
-        layout = QVBoxLayout(self.shell)
-        layout.setContentsMargins(20, 14, 20, 16)
-        layout.setSpacing(12)
-
-        # 1. Draggable custom header bar
         header = DraggableHeader()
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(10)
-
-        logo_lbl = QLabel()
-        logo_lbl.setPixmap(render_brand_pixmap(28, label="Q"))
-        logo_lbl.setStyleSheet("background: transparent;")
-
-        title = QLabel("AI Quiz Assistant")
-        title.setObjectName("AppTitle")
-
-        self.status_pill = QLabel("● Listening")
-        self.status_pill.setObjectName("StatusPill")
-
-        # Segmented mode switcher pill
-        seg_bar = QFrame()
-        seg_bar.setObjectName("SegmentedBar")
-        seg_layout = QHBoxLayout(seg_bar)
-        seg_layout.setContentsMargins(3, 3, 3, 3)
-        seg_layout.setSpacing(2)
-
+        head = QHBoxLayout(header)
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(6)
+        self.logo = label("")
+        head.addWidget(self.logo)
+        head.addSpacing(4)
+        head.addWidget(label("Quiz Assistant", "Title"))
+        head.addSpacing(6)
+        self.status_pill = label("")
+        head.addWidget(self.status_pill)
+        head.addStretch()
+        self.tools = {"Settings": Button("Settings", flat=True)}
+        head.addWidget(self.tools["Settings"])
+        for name, action in [("Minimize", self.showMinimized), ("Maximize", self.toggle_size), ("Close", self.close)]:
+            control = Button(name, flat=True)
+            control.clicked.connect(action)
+            head.addWidget(control)
+        layout.addWidget(header)
+        self.bar = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        switch, segment = card("Switch", True, 3)
+        segment.setSpacing(2)
         self.full_seg_btn = QPushButton("Full Answer")
-        self.full_seg_btn.setObjectName("SegmentBtn")
-        self.full_seg_btn.setCheckable(True)
-        self.full_seg_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.full_seg_btn.clicked.connect(lambda: self._on_segment_clicked("full"))
-
         self.option_seg_btn = QPushButton("Option Only")
-        self.option_seg_btn.setObjectName("SegmentBtn")
-        self.option_seg_btn.setCheckable(True)
-        self.option_seg_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.option_seg_btn.clicked.connect(lambda: self._on_segment_clicked("option_only"))
-
-        seg_layout.addWidget(self.full_seg_btn)
-        seg_layout.addWidget(self.option_seg_btn)
-
-        min_btn = QPushButton("—")
-        min_btn.setObjectName("WindowControlBtn")
-        min_btn.setFixedSize(28, 28)
-        min_btn.setToolTip("Minimize")
-        min_btn.clicked.connect(self.showMinimized)
-
-        close_btn = QPushButton("×")
-        close_btn.setObjectName("CloseBtn")
-        close_btn.setFixedSize(28, 28)
-        close_btn.setToolTip("Hide to System Tray")
-        close_btn.clicked.connect(self.close)
-
-        header_layout.addWidget(logo_lbl)
-        header_layout.addWidget(title)
-        header_layout.addWidget(self.status_pill)
-        header_layout.addStretch()
-        header_layout.addWidget(seg_bar)
-        header_layout.addWidget(min_btn)
-        header_layout.addWidget(close_btn)
-
-        # Subtle horizontal divider
-        divider = QFrame()
-        divider.setFixedHeight(1)
-        divider.setStyleSheet("background-color: rgba(255, 255, 255, 20); border: none;")
-
-        # 2. Detected Question glass card
-        q_label = QLabel("DETECTED QUESTION")
-        q_label.setObjectName("SectionLabel")
-
-        q_card = QFrame()
-        q_card.setObjectName("GlassCard")
-        q_card_layout = QVBoxLayout(q_card)
-        q_card_layout.setContentsMargins(12, 10, 12, 10)
-
-        self.question_box = QTextEdit()
-        self.question_box.setReadOnly(True)
-        self.question_box.setPlaceholderText("Copy any quiz question (Ctrl+C) to analyze it here...")
-        self.question_box.setMaximumHeight(110)
-        q_card_layout.addWidget(self.question_box)
-
-        # 3. Highlighted Correct Answer banner (hidden until an answer arrives)
-        self.answer_banner = QFrame()
-        self.answer_banner.setObjectName("AnswerBanner")
-        banner_layout = QHBoxLayout(self.answer_banner)
-        banner_layout.setContentsMargins(14, 10, 12, 10)
-        banner_layout.setSpacing(10)
-
-        banner_text_col = QVBoxLayout()
-        banner_text_col.setSpacing(2)
-
-        banner_tag = QLabel("CORRECT ANSWER")
-        banner_tag.setStyleSheet(
-            "color: #6ee7b7; font-size: 10px; font-weight: 700; letter-spacing: 0.9px; background: transparent;"
-        )
-
-        self.answer_headline = QLabel("")
-        self.answer_headline.setObjectName("AnswerHeadline")
+        for button, value in [(self.full_seg_btn, "full"), (self.option_seg_btn, "option_only")]:
+            button.setCheckable(True)
+            button.setObjectName("Segment")
+            button.clicked.connect(lambda checked=False, v=value: self._on_segment_clicked(v))
+            segment.addWidget(button)
+        self.bar.addWidget(switch)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        for name in ("Clipboard", "Screenshot", "Retry", "History"):
+            button = Button(name, name)
+            self.tools[name] = button
+            actions.addWidget(button)
+        self.bar.addLayout(actions, 1)
+        layout.addLayout(self.bar)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll = scroll
+        content = QWidget()
+        scroll.setWidget(content)
+        body = QVBoxLayout(content)
+        body.setContentsMargins(0, 4, 6, 4)
+        body.setSpacing(12)
+        layout.addWidget(scroll, 1)
+        panel, qbox = card("Panel", margin=17)
+        qhead = QHBoxLayout()
+        qhead.addWidget(label("QUESTION", "Section"))
+        qhead.addStretch()
+        self.copy_question = Button("Copy", "Copy question", True)
+        self.copy_question.clicked.connect(self.copy_source)
+        self.copy_question.setEnabled(False)
+        qhead.addWidget(self.copy_question)
+        qbox.addLayout(qhead)
+        self.question_box = QuestionView()
+        self.question_box.setPlaceholderText("Copy a multiple-choice question or select a screenshot.")
+        qbox.addWidget(self.question_box)
+        body.addWidget(panel)
+        self.answer_banner, banner = card("Banner", True)
+        self.answer_headline = label("", "Highlight")
         self.answer_headline.setWordWrap(True)
         self.answer_headline.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-
-        banner_text_col.addWidget(banner_tag)
-        banner_text_col.addWidget(self.answer_headline)
-
-        self.copy_btn = QPushButton("Copy Answer")
-        self.copy_btn.setObjectName("CopyBtn")
-        self.copy_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        col = QVBoxLayout()
+        col.addWidget(label("ANSWER", "Section"))
+        col.addWidget(self.answer_headline)
+        banner.addLayout(col, 1)
+        self.copy_btn = Button("Copy", "Copy Answer")
         self.copy_btn.clicked.connect(self._copy_answer)
-
-        banner_layout.addLayout(banner_text_col, 1)
-        banner_layout.addWidget(self.copy_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        banner.addWidget(self.copy_btn)
         self.answer_banner.hide()
-
-        # 4. Explanation glass card
-        exp_label = QLabel("EXPLANATION")
-        exp_label.setObjectName("SectionLabel")
-
-        exp_card = QFrame()
-        exp_card.setObjectName("GlassCard")
-        exp_card_layout = QVBoxLayout(exp_card)
-        exp_card_layout.setContentsMargins(12, 10, 12, 10)
-
+        body.addWidget(self.answer_banner)
+        exp, explain = card("Panel", margin=17)
+        self.exp_title = label("EXPLANATION", "Section")
+        self.exp_title.setFixedHeight(18)
+        explain.addWidget(self.exp_title)
+        self.loading = Loading()
+        explain.addWidget(self.loading)
         self.answer_box = QTextEdit()
         self.answer_box.setReadOnly(True)
-        self.answer_box.setPlaceholderText("The explanation will appear here...")
-        exp_card_layout.addWidget(self.answer_box)
-
-        # 5. Footer with Option-Only pop-up settings, Clear button, and resize grip
-        footer_layout = QHBoxLayout()
-        footer_layout.setContentsMargins(0, 4, 0, 0)
-        footer_layout.setSpacing(10)
-
-        self.popup_checkbox = QCheckBox("Option Pop-up")
-        self.popup_checkbox.setObjectName("GlassCheck")
-        self.popup_checkbox.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.answer_box.setMinimumHeight(76)
+        self.answer_box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        self.answer_box.setPlaceholderText("Your explanation will appear here.")
+        explain.addWidget(self.answer_box, 1)
+        body.addWidget(exp, 1)
+        footer = QHBoxLayout()
+        self.popup_checkbox = QCheckBox("Option pop-up")
         self.popup_checkbox.toggled.connect(self._on_popup_checkbox_toggled)
-
-        dur_label = QLabel("Duration:")
-        dur_label.setObjectName("MutedText")
-
-        self.duration_combo = QComboBox()
-        self.duration_combo.setObjectName("GlassCombo")
-        self.duration_combo.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        for label, ms in (("2s", 2000), ("4s", 4000), ("6s", 6000), ("8s", 8000), ("10s", 10000)):
-            self.duration_combo.addItem(label, ms)
+        footer.addWidget(self.popup_checkbox)
+        self.duration_combo = Combo()
+        for seconds in range(2, 11, 2):
+            self.duration_combo.addItem(f"{seconds}s", seconds * 1000)
         self.duration_combo.currentIndexChanged.connect(self._on_duration_combo_changed)
-
-        self.clear_btn = QPushButton("Clear")
-        self.clear_btn.setObjectName("GlassButton")
-        self.clear_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        footer.addWidget(self.duration_combo)
+        footer.addStretch()
+        self.clear_btn = Button("Clear", "Clear", True)
         self.clear_btn.clicked.connect(self.clear_display)
-
-        grip = QSizeGrip(self)
-        grip.setFixedSize(14, 14)
-
-        footer_layout.addWidget(self.popup_checkbox)
-        footer_layout.addWidget(dur_label)
-        footer_layout.addWidget(self.duration_combo)
-        footer_layout.addStretch()
-        footer_layout.addWidget(self.clear_btn)
-        footer_layout.addWidget(grip, 0, Qt.AlignmentFlag.AlignBottom)
-
-        # Assemble main vertical stack
-        layout.addWidget(header)
-        layout.addWidget(divider)
-        layout.addWidget(q_label)
-        layout.addWidget(q_card)
-        layout.addWidget(self.answer_banner)
-        layout.addWidget(exp_label)
-        layout.addWidget(exp_card, 1)
-        layout.addLayout(footer_layout)
-
+        footer.addWidget(self.clear_btn)
+        layout.addLayout(footer)
+        metrics = QHBoxLayout()
+        self.stats = label("", "Muted")
+        self.stats.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        metrics.addWidget(self.stats)
+        metrics.addStretch()
+        metrics.addWidget(QSizeGrip(self))
+        layout.addLayout(metrics)
+        self.drawer = HistoryDrawer(self.shell)
+        self.drawer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.count = self.hits = self.total = 0
+        self.update_stats()
+        self.apply_theme()
         self.set_mode(mode)
         self.set_status("listening")
         self.set_popup_enabled(popup_enabled)
         self.set_popup_duration(popup_duration_ms)
+
+    def toggle_size(self):
+        self.showNormal() if self.isMaximized() else self.showMaximized()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "drawer"):
+            self.bar.setDirection(QBoxLayout.Direction.TopToBottom if self.width() < 725
+                                  else QBoxLayout.Direction.LeftToRight)
+            if self.drawer.isVisible():
+                QTimer.singleShot(0, self.drawer.place)
+
+    def apply_theme(self, light=False, accent="#10b981", size=14):
+        self.colors = palette(light, accent)
+        css = style(self.colors, size)
+        if sys.platform == "win32" and QApplication.platformName() == "windows" and sys.getwindowsversion().build >= 22621:
+            # DWMWA_SYSTEMBACKDROP_TYPE / DWMSBT_TRANSIENTWINDOW. Keep the opaque fallback.
+            backdrop = ctypes.c_int(3)
+            result = ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(int(self.winId())), 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
+            if result == 0:
+                tint = "rgba(244,246,248,229)" if light else "rgba(9,9,11,230)"
+                css = css.replace("stop:1 " + self.colors["bg"], "stop:1 " + tint)
+        self.setStyleSheet(css)
+        self.logo.setPixmap(icon("Spark", self.colors["mark"], 28).pixmap(28, 28))
+        self.loading.colors = self.colors
+        for button in self.findChildren(Button):
+            button.recolor(self.colors)
+        self.question_box.columns = 0
+        self.question_box.reflow()
+
+    def update_stats(self, elapsed=None, cached=False):
+        if elapsed is not None:
+            self.count += 1
+            self.total += elapsed
+            self.hits += int(cached)
+        avg = self.total / max(self.count, 1)
+        self.stats.setText(f"Gemini    \u00b7    {self.count} answered    \u00b7    {avg:.2f}s average    \u00b7    {self.hits} cached")
+
+    def copy_source(self):
+        text = self.question_box.toPlainText()
+        if text:
+            self.answer_copied.emit(text)
+            QApplication.clipboard().setText(text)
+            self.copy_question.setText("Copied")
+            QTimer.singleShot(1400, lambda: self.copy_question.setText("Copy question"))
 
     def _on_segment_clicked(self, mode: str):
         if mode == self.current_mode:
@@ -685,8 +627,11 @@ class MainWindow(QMainWindow):
 
     def bring_to_front(self):
         """Reliably brings the window to the foreground above other apps on Windows."""
-        self.showNormal()
-        if sys.platform == "win32":
+        if not self.isMaximized():
+            self.showNormal()
+        else:
+            self.show()
+        if sys.platform == "win32" and QApplication.platformName() == "windows":
             hwnd = int(self.winId())
             user32 = ctypes.windll.user32
             HWND_TOPMOST = -1
@@ -705,10 +650,13 @@ class MainWindow(QMainWindow):
         styles = {
             "listening": ("● Listening", "#34d399"),
             "thinking": ("● Thinking...", "#fbbf24"),
+            "manual": ("Manual", "#94a3b8"),
             "paused": ("● Paused", "#94a3b8"),
             "error": ("● Error", "#fb7185"),
         }
         text, color = styles.get(status, ("● Listening", "#34d399"))
+        if self.colors["bg"] == "#f4f6f8":
+            color = {"listening": "#047857", "error": "#be123c", "thinking": "#92400e"}.get(status, "#475569")
         self.status_pill.setText(text)
         self.status_pill.setStyleSheet(
             f"""
@@ -737,12 +685,19 @@ class MainWindow(QMainWindow):
 
     def display_result(self, question: str, answer: str):
         """Displays the question and splits structured AI answers into banner + explanation."""
-        self.question_box.setPlainText(question)
+        self.scroll.verticalScrollBar().setValue(0)
+        letter = answer.removeprefix("Correct Answer: ")[:1]
+        self.question_box.present(question, letter)
+        self.copy_question.setEnabled(bool(question))
+        self.exp_title.setText("EXPLANATION")
+        self.loading.stop()
+        self.answer_box.show()
         self._raw_answer = answer
 
         if answer.strip() == "Thinking...":
             self.answer_banner.hide()
-            self.answer_box.setPlainText("Analyzing question with Gemini...")
+            self.loading.begin()
+            self.answer_box.hide()
             return
 
         headline, explanation = self._split_answer_and_explanation(answer)
@@ -752,11 +707,15 @@ class MainWindow(QMainWindow):
             self.answer_box.setPlainText(explanation or "No additional explanation provided.")
         else:
             self.answer_banner.hide()
+            self.exp_title.setText("ANSWER")
             self.answer_box.setPlainText(answer)
 
     def display_error(self, error_text: str):
         """Shows a clean error message in the explanation box."""
         self.answer_banner.hide()
+        self.loading.stop()
+        self.exp_title.setText("REQUEST FAILED")
+        self.answer_box.show()
         self.answer_box.setPlainText(error_text)
 
     def _copy_answer(self):
@@ -772,6 +731,10 @@ class MainWindow(QMainWindow):
     def clear_display(self):
         """Clears the question, answer banner, and explanation boxes."""
         self._raw_answer = ""
+        self.loading.stop()
+        self.answer_box.show()
+        self.exp_title.setText("EXPLANATION")
+        self.copy_question.setEnabled(False)
         self.question_box.clear()
         self.answer_headline.clear()
         self.answer_banner.hide()
@@ -796,6 +759,8 @@ class OptionPopup(QWidget):
 
     def __init__(self):
         super().__init__()
+        self.corner = "Bottom right"
+        self.accent = "#34d399"
         self._is_fading_out = False
 
         self.setWindowFlags(
@@ -905,6 +870,10 @@ class OptionPopup(QWidget):
         margin = 14
         x = screen.right() - self.width() - margin
         y = screen.bottom() - self.height() - margin
+        if "left" in self.corner:
+            x = screen.left() + margin
+        if "Top" in self.corner:
+            y = screen.top() + margin
         self.move(x, y)
 
     def _present(self, duration_ms: int):
@@ -950,7 +919,7 @@ class OptionPopup(QWidget):
         self.caption_label.setText("ANSWER")
         self.answer_label.setText(text)
         font_size = 28 if len(text) <= 2 else 16
-        self._apply_style("#34d399", "rgba(52, 211, 153, 165)", font_size=font_size)
+        self._apply_style(self.accent, self.accent, font_size=font_size)
         self._present(duration_ms)
 
     def show_error(self, message: str = "API Error", duration_ms: int = 4000):

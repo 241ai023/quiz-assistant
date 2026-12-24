@@ -1,4 +1,5 @@
 import logging
+from time import monotonic
 from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
@@ -61,10 +62,12 @@ def _handle_uncaught_exception(exc_type, exc_value, exc_tb):
 sys.excepthook = _handle_uncaught_exception
 
 try:
-    from PySide6.QtCore import QSettings
+    from PySide6.QtCore import QSettings, QTimer
+    from PySide6.QtGui import QAction
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
-    from app.ai_client import AIWorker, GeminiClient, get_base_dir
+    from app.dialogs import capture, preview, preferences
+    from app.ai_client import RequestManager, GeminiClient, get_base_dir
     from app.clipboard import ClipboardWatcher
     from app.tray import SystemTrayManager, create_tray_icon
     from app.ui import MainWindow, ModeSelectorDialog, OptionPopup
@@ -74,6 +77,9 @@ except Exception:
 
 
 def main():
+    live_check = sys.argv[1:] == ["--check-live"]
+    if live_check:
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
     logger = setup_logger()
     base_dir = get_base_dir()
     env_path = base_dir / ".env"
@@ -86,12 +92,15 @@ def main():
     )
 
     app = QApplication(sys.argv)
+    if live_check and app.platformName() != "offscreen":
+        sys.exit(2)
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(create_tray_icon("Q"))
 
     # 1. Prevent duplicate instances (if already running, wake it up and exit)
     existing_socket = QLocalSocket()
-    existing_socket.connectToServer(INSTANCE_SERVER_NAME)
+    server_name = f"quiz_check_{os.getpid()}" if live_check else INSTANCE_SERVER_NAME
+    existing_socket.connectToServer(server_name)
     if existing_socket.waitForConnected(300):
         existing_socket.write(b"SHOW")
         existing_socket.flush()
@@ -100,9 +109,9 @@ def main():
         logger.info("Second instance detected; focused existing window and exited.")
         sys.exit(0)
 
-    QLocalServer.removeServer(INSTANCE_SERVER_NAME)
+    QLocalServer.removeServer(server_name)
     instance_server = QLocalServer()
-    instance_server.listen(INSTANCE_SERVER_NAME)
+    instance_server.listen(server_name)
 
     # 2. Initialize the Gemini client
     try:
@@ -115,12 +124,20 @@ def main():
     except ValueError as e:
         logger.error("Configuration error: %s", e)
         instance_server.close()
+        if live_check:
+            sys.exit(2)
         QMessageBox.critical(None, "Configuration Error", str(e))
         sys.exit(1)
 
+    settings = QSettings("AIQuizAssistant", "Preferences")
     # 3. Show the startup mode selector
     selector = ModeSelectorDialog()
-    if selector.exec() != QDialog.DialogCode.Accepted:
+    if live_check:
+        QTimer.singleShot(0, lambda: selector._select_mode("full"))
+    startup = settings.value("startup", "ask")
+    if not live_check and startup in ("full", "option_only"):
+        selector.selected_mode = startup
+    elif selector.exec() != QDialog.DialogCode.Accepted:
         logger.info("Startup dialog closed without selecting a mode.")
         instance_server.close()
         sys.exit(0)
@@ -129,7 +146,6 @@ def main():
     logger.info("Selected startup mode: %s", selected_mode)
 
     # Load saved user preferences
-    settings = QSettings("AIQuizAssistant", "Preferences")
     popup_enabled = settings.value("popup_enabled", True, type=bool)
     popup_duration_ms = settings.value("popup_duration_ms", 4000, type=int)
     valid_durations = {ms for _, ms in SystemTrayManager.DURATION_OPTIONS}
@@ -152,9 +168,12 @@ def main():
     tray.show()
 
     notified_minimize = False
-    active_workers = []
-    latest_request_id = 0
-    last_answer = None
+    manager = RequestManager(gemini_client)
+    history = []
+    started = 0.0
+    retention = 50
+    retry_source = None
+    capturing = False
 
     def show_main_window():
         window.bring_to_front()
@@ -168,14 +187,14 @@ def main():
         show_main_window()
 
     def on_show_last_answer():
-        if not last_answer:
+        if not history:
             return
         if window.current_mode == "full":
+            window.display_result(*history[0])
             show_main_window()
         else:
-            headline, _ = window._split_answer_and_explanation(last_answer)
-            popup_text = headline or last_answer.splitlines()[0]
-            option_popup.show_answer(popup_text, duration_ms=popup_duration_ms)
+            letter = history[0][1].removeprefix("Correct Answer: ")[0]
+            option_popup.show_answer(letter, duration_ms=popup_duration_ms)
 
     def on_tray_mode_change(new_mode: str):
         window.set_mode(new_mode)
@@ -214,86 +233,197 @@ def main():
             )
             notified_minimize = True
 
-    def on_pause_toggled(is_paused: bool):
-        clipboard_watcher.set_paused(is_paused)
-        window.set_status("paused" if is_paused else "listening")
+    def sync_monitoring():
+        manual = not settings.value("automatic", True, type=bool)
+        paused = tray.pause_action.isChecked()
+        clipboard_watcher.set_paused(manual or paused or capturing)
+        status = "manual" if manual else "listening"
+        if manager.worker:
+            status = "thinking"
+        window.set_status("paused" if paused else status)
+        window.question_box.setPlaceholderText(
+            "Choose Clipboard or Screenshot to review a question." if manual or paused
+            else "Copy a quiz question to send it to Gemini, or use Clipboard to preview."
+        )
 
-    def on_answer_ready(request_id: int, question: str, answer: str, mode: str):
-        nonlocal last_answer
-        if request_id != latest_request_id:
-            return
+    def apply_models():
+        gemini_client.model = settings.value("model", gemini_client.model)
+        gemini_client.fallback_model = settings.value("fallback", gemini_client.fallback_model)
 
-        last_answer = answer
-        tray.enable_last_answer()
-        logger.info("Answer received (mode=%s, chars=%d).", mode, len(answer))
-        window.set_status("listening")
+    def appearance():
+        nonlocal retention
+        retention = settings.value("retention", 50, type=int)
+        if retention not in (0, 10, 25, 50):
+            retention = 50
+        gemini_client.cache_enabled = bool(retention)
+        del history[retention:]
+        window.drawer.hide()
+        window.drawer.items = history.copy()
+        window.drawer.refresh()
+        enable("History", bool(history))
+        tray.last_answer_action.setEnabled(bool(history))
+        if not retention:
+            manager.clear_cache()
+        window.apply_theme(settings.value("theme", "dark") == "light",
+                           settings.value("accent", "#10b981"),
+                           max(12, min(18, settings.value("font_size", 14, type=int))))
+        app.quiz_palette = window.colors
+        option_popup.corner = settings.value("corner", "Bottom right")
+        from app.design import palette, style
+        tray.menu.setStyleSheet(style(window.colors))
+        option_popup.accent = palette(False, window.colors["accent"])["mark"]
 
-        if mode == "full":
-            window.display_result(question, answer)
+    def configure():
+        if preferences(settings, gemini_client):
+            appearance()
+            on_popup_enabled_changed(settings.value("popup_enabled", True, type=bool))
+            on_popup_duration_changed(settings.value("popup_duration_ms", 4000, type=int))
+            sync_monitoring()
+            if not manager.worker:
+                apply_models()
+                gemini_client.clear_cache()
+
+    def enable(name, enabled):
+        window.tools[name].setEnabled(enabled)
+        actions[name].setEnabled(enabled)
+
+    def show_history():
+        show_main_window()
+        window.drawer.reveal(history)
+
+    def clear_history():
+        history.clear()
+        window.drawer.items.clear()
+        window.drawer.refresh()
+        window.drawer.hide()
+        enable("History", False)
+        tray.last_answer_action.setEnabled(False)
+        window.clear_display()
+        manager.clear_cache()
+
+    window.drawer.cleared.connect(clear_history)
+    window.drawer.chosen.connect(window.display_result)
+
+    def on_answer_ready(question, answer, mode):
+        nonlocal retry_source
+        retry_source = None
+        apply_models()
+        window.update_stats(monotonic() - started, gemini_client.last_cached)
+        if retention:
+            history.insert(0, (question, answer))
+            del history[retention:]
+            enable("History", True)
+            tray.enable_last_answer()
+            if window.drawer.isVisible():
+                window.drawer.items = history.copy()
+                window.drawer.refresh()
+        sync_monitoring()
+        window.display_result(question, answer)
+        letter = answer.removeprefix("Correct Answer: ")[0]
+        if window.current_mode == "full":
             tray.set_status_icon("Q")
             show_main_window()
         else:
-            window.display_result(question, answer)
-            if len(answer) == 1 and answer.upper() in ("A", "B", "C", "D", "E"):
-                tray.set_status_icon(answer.upper(), bg_color="#a6e3a1")
-            else:
-                tray.set_status_icon("Q")
+            tray.set_status_icon(letter, bg_color="#a6e3a1")
             if popup_enabled:
-                option_popup.show_answer(answer, duration_ms=popup_duration_ms)
+                option_popup.show_answer(letter, duration_ms=popup_duration_ms)
 
-    def on_ai_error(request_id: int, short_error: str, detailed_error: str):
-        if request_id != latest_request_id:
-            return
-
-        logger.error("AI error (%s): %s", short_error, detailed_error)
+    def on_ai_error(short_error, detailed_error):
+        apply_models()
+        logger.error("AI request failed (%s)", short_error)
+        clipboard_watcher.allow_retry()
+        enable("Retry", True)
         tray.set_status_icon("!", bg_color="#f38ba8")
-        window.set_status("error")
+        if not tray.pause_action.isChecked():
+            window.set_status("error")
+        window.display_error(detailed_error)
+        if window.current_mode == "option_only" and popup_enabled:
+            option_popup.show_error(short_error, duration_ms=popup_duration_ms)
 
-        if window.current_mode == "full":
-            window.display_error(detailed_error)
-        else:
-            if popup_enabled:
-                option_popup.show_error(short_error, duration_ms=popup_duration_ms)
-
-    def on_question_detected(question_text: str):
-        nonlocal latest_request_id
-        latest_request_id += 1
-        req_id = latest_request_id
+    def submit(source):
+        nonlocal retry_source, started
+        if not source or manager.closing:
+            return
+        started = monotonic()
+        retry_source = source
+        enable("Retry", False)
         mode = window.current_mode
-        logger.info("Question detected (mode=%s, chars=%d).", mode, len(question_text))
-        window.set_status("thinking")
-
+        if not tray.pause_action.isChecked():
+            window.set_status("thinking")
+        window.display_result(source if isinstance(source, str) else "Screenshot", "Thinking...")
+        option_popup.hide()
         if mode == "full":
-            window.display_result(question_text, "Thinking...")
             show_main_window()
         else:
             tray.set_status_icon("...", bg_color="#f9e2af")
+        manager.submit(source, mode)
 
-        worker = AIWorker(req_id, gemini_client, question_text, mode)
-        worker.answer_ready.connect(on_answer_ready)
-        worker.error_occurred.connect(on_ai_error)
-        worker.finished.connect(
-            lambda: active_workers.remove(worker) if worker in active_workers else None
-        )
-        active_workers.append(worker)
-        worker.start()
+    def manual_input(screenshot=False):
+        nonlocal capturing
+        visible = window.isVisible() and not window.isMinimized()
+        if screenshot:
+            capturing = True
+            enable("Screenshot", False)
+            clipboard_watcher.set_paused(True)
+            window.hide()
+            option_popup.hide()
+
+        def review():
+            nonlocal capturing
+            try:
+                if manager.closing:
+                    return
+                source = capture() if screenshot else clipboard_watcher.read_question()
+                if source is not None:
+                    submit(preview(source))
+                elif not screenshot:
+                    QMessageBox.information(window, "Clipboard", "Copy one question with 2 to 5 choices.")
+            except ValueError as exc:
+                QMessageBox.warning(window, "Capture failed", str(exc))
+            finally:
+                if screenshot and not manager.closing:
+                    capturing = False
+                    enable("Screenshot", True)
+                    sync_monitoring()
+                    if visible:
+                        show_main_window()
+
+        if screenshot:
+            QTimer.singleShot(250, review)
+        else:
+            review()
+
+    actions = {}
+    for name, callback in {
+        "Clipboard": lambda: manual_input(False),
+        "Screenshot": lambda: manual_input(True),
+        "Retry": lambda: submit(retry_source),
+        "History": show_history,
+        "Settings": configure,
+    }.items():
+        button = window.tools[name]
+        button.clicked.connect(callback)
+        action = QAction(name, tray.menu)
+        tray.menu.insertAction(tray.quit_action, action)
+        action.triggered.connect(button.click)
+        actions[name] = action
+    tray.menu.insertSeparator(tray.quit_action)
+    enable("Retry", False)
+    appearance()
+    apply_models()
+    sync_monitoring()
+    manager.answered.connect(on_answer_ready)
+    manager.failed.connect(on_ai_error)
+    manager.stopped.connect(app.quit)
 
     def quit_app():
-        logger.info("Shutting down AI Quiz Assistant.")
-        for worker in list(active_workers):
-            try:
-                worker.answer_ready.disconnect()
-                worker.error_occurred.disconnect()
-            except (RuntimeError, TypeError):
-                pass
-            if not worker.wait(1500):
-                worker.terminate()
-                worker.wait(500)
+        clipboard_watcher.set_paused(True)
         instance_server.close()
         option_popup.hide()
         window.prepare_for_quit()
+        window.hide()
         tray.hide()
-        app.quit()
+        manager.shutdown()
 
     instance_server.newConnection.connect(on_second_instance_attempt)
 
@@ -302,7 +432,7 @@ def main():
     tray.mode_changed.connect(on_tray_mode_change)
     tray.popup_enabled_changed.connect(on_popup_enabled_changed)
     tray.popup_duration_changed.connect(on_popup_duration_changed)
-    tray.pause_toggled.connect(on_pause_toggled)
+    tray.pause_toggled.connect(lambda _: sync_monitoring())
     tray.quit_requested.connect(quit_app)
 
     window.mode_changed.connect(on_window_mode_change)
@@ -311,13 +441,18 @@ def main():
     window.minimized_to_tray.connect(on_minimized_to_tray)
     window.answer_copied.connect(clipboard_watcher.ignore_text)
 
-    clipboard_watcher.question_detected.connect(on_question_detected)
+    clipboard_watcher.question_detected.connect(submit)
 
     # 5. Startup visibility depends on the chosen mode
     if selected_mode == "full":
         window.show()
 
-    sys.exit(app.exec())
+    if live_check:
+        from app.live_check import LiveCheck
+        check = LiveCheck(app, window, tray, manager, clipboard_watcher, logger)
+        check.start()
+    code = app.exec()
+    sys.exit(1 if live_check and not check.passed else code)
 
 
 if __name__ == "__main__":

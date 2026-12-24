@@ -1,0 +1,78 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "fallback": "gemini-3.8-flash",
+  "results": [
+    {
+      "case": "mixture",
+      "image": false,
+      "mode": "option_only",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 2.911
+    },
+    {
+      "case": "arrangements",
+      "image": false,
+      "mode": "full",
+      "expected": "A",
+      "answer": "A",
+      "error": "",
+      "seconds": 1.728
+    },
+    {
+      "case": "bayes",
+      "image": false,
+      "mode": "option_only",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 4.501
+    },
+    {
+      "case": "clock",
+      "image": false,
+      "mode": "full",
+      "expected": "B",
+      "answer": "B",
+      "error": "",
+      "seconds": 1.33
+    },
+    {
+      "case": "pipes",
+      "image": false,
+      "mode": "option_only",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 1.937
+    },
+    {
+      "case": "committee",
+      "image": false,
+      "mode": "full",
+      "expected": "A",
+      "answer": "A",
+      "error": "",
+      "seconds": 2.871
+    },
+    {
+      "case": "weighted",
+      "image": true,
+      "mode": "option_only",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 3.058
+    },
+    {
+      "case": "deduction",
+      "image": true,
+      "mode": "full",
+      "expected": "B",
+      "answer": "B",
+      "error": "",
+      "seconds": 2.655
+    }
+  ]
+}

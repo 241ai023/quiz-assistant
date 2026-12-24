@@ -1,0 +1,150 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "fallback": "gemini-3.8-flash",
+  "results": [
+    {
+      "case": "pole",
+      "image": false,
+      "mode": "option_only",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 1.309
+    },
+    {
+      "case": "runner",
+      "image": false,
+      "mode": "full",
+      "expected": "B",
+      "answer": "B",
+      "error": "",
+      "seconds": 3.911
+    },
+    {
+      "case": "bridge",
+      "image": false,
+      "mode": "option_only",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 1.395
+    },
+    {
+      "case": "fraction",
+      "image": false,
+      "mode": "full",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 1.061
+    },
+    {
+      "case": "third",
+      "image": false,
+      "mode": "option_only",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 1.132
+    },
+    {
+      "case": "cycle",
+      "image": false,
+      "mode": "full",
+      "expected": "B",
+      "answer": "B",
+      "error": "",
+      "seconds": 1.891
+    },
+    {
+      "case": "discount",
+      "image": false,
+      "mode": "option_only",
+      "expected": "A",
+      "answer": "A",
+      "error": "",
+      "seconds": 1.259
+    },
+    {
+      "case": "draw",
+      "image": false,
+      "mode": "full",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 1.132
+    },
+    {
+      "case": "logic",
+      "image": false,
+      "mode": "option_only",
+      "expected": "A",
+      "answer": "A",
+      "error": "",
+      "seconds": 3.996
+    },
+    {
+      "case": "order",
+      "image": false,
+      "mode": "full",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 1.842
+    },
+    {
+      "case": "verbal",
+      "image": false,
+      "mode": "option_only",
+      "expected": "B",
+      "answer": "B",
+      "error": "",
+      "seconds": 1.534
+    },
+    {
+      "case": "average",
+      "image": false,
+      "mode": "full",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 1.194
+    },
+    {
+      "case": "pole",
+      "image": true,
+      "mode": "option_only",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 1.781
+    },
+    {
+      "case": "runner",
+      "image": true,
+      "mode": "full",
+      "expected": "B",
+      "answer": "B",
+      "error": "",
+      "seconds": 2.926
+    },
+    {
+      "case": "bridge",
+      "image": true,
+      "mode": "option_only",
+      "expected": "C",
+      "answer": "C",
+      "error": "",
+      "seconds": 2.474
+    },
+    {
+      "case": "fraction",
+      "image": true,
+      "mode": "full",
+      "expected": "D",
+      "answer": "D",
+      "error": "",
+      "seconds": 2.333
+    }
+  ]
+}

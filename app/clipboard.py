@@ -19,6 +19,23 @@ _QUIZ_STARTER_RE = re.compile(
 )
 
 
+def option_labels(text: str) -> list[str]:
+    matches = [_LETTER_OPTION_RE.match(line) for line in text.splitlines()]
+    labels = [(m[1] or m[2]).upper() for m in matches if m]
+    if len(labels) >= 2:
+        return labels
+    return [m[1].upper() for m in _INLINE_OPTION_RE.finditer(text)]
+
+
+def _format_choices(lines, matches):
+    parts = lines[:matches[0][1]]
+    for idx, (match, start) in enumerate(matches):
+        end = matches[idx + 1][1] if idx + 1 < len(matches) else len(lines)
+        parts.append(f"{OPTION_LABELS[idx]}. {match[match.lastindex].strip()}")
+        parts.extend(lines[start + 1:end])
+    return "\n".join(parts)
+
+
 class ClipboardWatcher(QObject):
     """Listens to the system clipboard and emits cleaned MCQ questions."""
 
@@ -91,38 +108,38 @@ class ClipboardWatcher(QObject):
             return None
 
         lines = text.splitlines()
+        # Some practice sheets number both the question and the choices.
+        if re.match(r"^\d+[.)]\s+", lines[0]) and "?" in lines[0]:
+            lines[0] = re.sub(r"^\d+[.)]\s+", "", lines[0], count=1)
+            text = "\n".join(lines)
 
         # 1. Multi-line explicit A-E lettered options (require question stem before options)
         letter_indices = [i for i, line in enumerate(lines) if _LETTER_OPTION_RE.match(line)]
-        if 2 <= len(letter_indices) <= 5 and letter_indices[0] >= 1:
-            return text
+        if len(letter_indices) >= 2:
+            labels = option_labels(text)
+            if letter_indices[0] and labels == list(OPTION_LABELS[:len(labels)]):
+                return text
+            return None
 
-        # 2. Multi-line numbered (1-5) or bulleted (-, *, •) options -> assign A..E
-        numbered = [(_NUMBER_OPTION_RE.match(line), i) for i, line in enumerate(lines)]
-        num_matches = [(m, i) for m, i in numbered if m]
-        if 2 <= len(num_matches) <= 5 and num_matches[0][1] >= 1:
-            stem = "\n".join(lines[: num_matches[0][1]])
-            if len(num_matches) >= 4 or "?" in stem or ":" in stem or "___" in stem:
-                labeled = [
-                    f"{OPTION_LABELS[idx]}. {m.group(3).strip()}"
-                    for idx, (m, _) in enumerate(num_matches)
-                ]
-                return f"{stem}\n" + "\n".join(labeled)
-
-        bulleted = [(_BULLET_OPTION_RE.match(line), i) for i, line in enumerate(lines)]
-        bul_matches = [(m, i) for m, i in bulleted if m]
-        if 2 <= len(bul_matches) <= 5 and bul_matches[0][1] >= 1:
-            stem = "\n".join(lines[: bul_matches[0][1]])
-            if len(bul_matches) >= 4 or "?" in stem or ":" in stem or "___" in stem:
-                labeled = [
-                    f"{OPTION_LABELS[idx]}. {m.group(1).strip()}"
-                    for idx, (m, _) in enumerate(bul_matches)
-                ]
-                return f"{stem}\n" + "\n".join(labeled)
+        for pattern in (_NUMBER_OPTION_RE, _BULLET_OPTION_RE):
+            matches = [(m, i) for i, line in enumerate(lines) if (m := pattern.match(line))]
+            if len(matches) < 2:
+                continue
+            if len(matches) > 5 or not matches[0][1]:
+                return None
+            if pattern is _NUMBER_OPTION_RE:
+                if any(int(m[1] or m[2]) != i for i, (m, _) in enumerate(matches, 1)):
+                    return None
+                if any(re.match(r"^\(?\d+[.):]\s", line) for line in lines[matches[0][1]:]
+                       if not pattern.match(line)):
+                    return None
+            return _format_choices(lines, matches)
 
         # 3. Single-line / inline labeled MCQs (e.g., "Question? A. One B. Two ...")
         if self._has_inline_options(text):
             return text
+        if len(list(_INLINE_OPTION_RE.finditer(text))) >= 2:
+            return None
 
         # 4. Unlabeled multi-line MCQs -> assign A..E in order
         if len(lines) >= 3:
@@ -164,6 +181,12 @@ class ClipboardWatcher(QObject):
         """Returns True only when copied text is an MCQ containing answer options."""
         return self._prepare_mcq(text) is not None
 
+    def allow_retry(self):
+        self._last_text = ""
+
+    def read_question(self):
+        return self._prepare_mcq(self._clean_text(self.clipboard.text()))
+
     def _on_clipboard_changed(self):
         """Schedules a debounced read whenever the user presses Ctrl+C."""
         if self.is_paused:
@@ -184,5 +207,18 @@ class ClipboardWatcher(QObject):
         self._last_text = cleaned_text
 
         formatted_mcq = self._prepare_mcq(cleaned_text)
-        if formatted_mcq is not None:
-            self.question_detected.emit(formatted_mcq)
+        if not formatted_mcq:
+            return
+        # Loose matches are available via the explicit clipboard preview only.
+        first_choice = next((i for i, line in enumerate(formatted_mcq.splitlines())
+                             if _LETTER_OPTION_RE.match(line)), None)
+        if first_choice is not None:
+            stem = "\n".join(formatted_mcq.splitlines()[:first_choice])
+        else:
+            inline = _INLINE_OPTION_RE.search(formatted_mcq)
+            stem = formatted_mcq[:inline.start()] if inline else ""
+        if not ("?" in stem or "___" in stem or _QUIZ_STARTER_RE.match(stem)):
+            return
+        if re.search(r"(?i)\b(password|passcode|secret|api[_ -]?key|token)\s*[:=]|\S+@\S+\.\S+", cleaned_text):
+            return
+        self.question_detected.emit(formatted_mcq)
